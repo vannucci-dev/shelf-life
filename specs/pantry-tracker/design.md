@@ -136,8 +136,8 @@ A cron job runs every 15 minutes and selects users whose `digest_time` falls in 
 ## 5. Offline and sync (Req 7)
 
 - **Local-first**: the UI reads and writes only Dexie. Each write is also added to an `outbox`.
-- **Sync loop**: whenever the app is online (on start, on focus, and every 60 s), it pushes the outbox and then pulls rows with `updated_at > last_pulled_at`.
-- **Conflicts**: last-write-wins per record using `updated_at`. This is acceptable for one user on a few devices. A household version will need per-field merges ([ADR-0002](../../docs/adr/0002-local-first-sync-with-supabase.md)).
+- **Sync loop**: whenever the app is online (on start, on focus, and every 60 s), it pushes the outbox and then pulls rows with `synced_at > last_pulled_at`. `synced_at` is stamped by the server on every write; the device's own `updated_at` can't be the pull cursor, because a device that was offline pushes old `updated_at` values after other devices have already pulled past them.
+- **Conflicts**: last-write-wins per record using `updated_at`, enforced in Postgres: a trigger ignores an update whose `updated_at` is older than the stored row. This is acceptable for one user on a few devices. A household version will need per-field merges ([ADR-0002](../../docs/adr/0002-local-first-sync-with-supabase.md)).
 - **Offline features**: browse, search, add, edit, and scanning known barcodes. Capture, new barcode lookups and recipes are queued or disabled, with a clear "needs connection" message.
 - **Export**: CSV and JSON are generated client-side from Dexie (Req 7.4).
 
@@ -148,7 +148,8 @@ A client-side search over Dexie, using a normalised lowercase name plus a prefix
 - The Claude API key exists only in Edge Function secrets and never reaches the client.
 - Postgres row-level security uses `owner_id = auth.uid()` on every user table. The `products` cache is shared and read-only to clients.
 - Images are sent to `/extract` and are not stored by us unless `keep_photos` is on. Under Anthropic's API terms, inputs are not used for training by default.
-- Account deletion cascades to items, overrides, saved recipes and storage objects (Req 8.3).
+- Sign-in is passwordless: Supabase Auth emails a magic link that also carries a 6-digit code. An app installed to the iOS home screen has storage separate from Safari, so there the user types the code instead of tapping the link. Signing in is optional; without it the app stays local to one device.
+- Account deletion cascades to items, overrides, saved recipes and storage objects (Req 8.3). The `delete-account` edge function removes the user's files through the Storage API first, then deletes the auth user, and every table's `owner_id` foreign key cascades. The device then clears its local database.
 - Each user has a rate limit on `/extract` and `/recipes` to cap API spend.
 
 ## 8. Cost estimate (personal use)

@@ -555,3 +555,12 @@ main {
   margin: 0;
   font-size: 0.9rem;
 }
+
+.account-form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.account-danger p {
+  color: var(--danger);
+}

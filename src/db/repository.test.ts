@@ -390,3 +390,25 @@ describe('items.listAll', () => {
     expect(all[0]!.id).toBe(milk.id);
   });
 });
+
+describe('clearAll', () => {
+  it('removes every local record and pending sync change (Req 8.3)', async () => {
+    await repo.items.create({ name: 'Milk', location: 'fridge' });
+    await repo.settings.update({ expiring_soon_days: 5 });
+    await repo.overrides.save({ barcode: '5000112637922', name: 'Cola' });
+    await repo.products.cache({
+      barcode: '5000112637922',
+      name: 'Cola',
+      source: 'open_food_facts',
+      fetched_at: clock,
+    });
+
+    await repo.clearAll();
+
+    expect(await repo.items.listAll()).toEqual([]);
+    expect((await repo.settings.get()).expiring_soon_days).toBe(3);
+    expect(await repo.products.get('5000112637922')).toBeUndefined();
+    expect(await repo.outbox.pending()).toEqual([]);
+    expect(await db.overrides.count()).toBe(0);
+  });
+});
