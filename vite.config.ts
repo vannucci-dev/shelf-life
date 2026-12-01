@@ -1,12 +1,16 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import basicSsl from '@vitejs/plugin-basic-ssl';
 import { VitePWA } from 'vite-plugin-pwa';
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
+    // `npm run dev:phone` serves over HTTPS on your network, because phones only
+    // allow the camera on secure origins. The certificate is self-signed.
+    mode === 'phone' && basicSsl(),
     VitePWA({
       // Prompt the user before activating a new service worker, so an update
       // never reloads the page under them mid-edit.
@@ -37,7 +41,8 @@ export default defineConfig({
       },
       workbox: {
         // Precache the app shell so the app opens with no connection (Req 7.2).
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        // The wasm is the barcode reader for browsers without BarcodeDetector (iOS), so scanning works offline.
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,wasm}'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
       },
@@ -52,4 +57,4 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}', 'supabase/functions/**/*.test.ts'],
     css: false,
   },
-});
+}));

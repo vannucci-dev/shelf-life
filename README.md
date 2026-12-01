@@ -29,6 +29,7 @@ Requires Node 22 (see `.nvmrc`).
 ```sh
 npm install
 npm run dev          # dev server at http://localhost:5173
+npm run dev:phone    # same over HTTPS on your network, to try the camera on a phone
 npm run lint         # ESLint
 npm run typecheck    # TypeScript
 npm test             # unit tests (Vitest)
@@ -38,6 +39,8 @@ npm run e2e          # Playwright, desktop and mobile viewports, against the pro
 ```
 
 The service worker only exists in the production build, so test installing and offline mode with `npm run build && npm run preview`. Browsers only allow installing over HTTPS or on localhost, so trying it on a phone before the app is deployed (task 20) needs an HTTPS tunnel to the preview server.
+
+The barcode scanner needs the camera, which browsers only allow over HTTPS or on localhost. On a laptop `npm run dev` is enough. On a phone on the same Wi-Fi, run `npm run dev:phone` and open the `Network:` address it prints; the certificate is self-signed, so accept the warning once.
 
 App icons are generated from `public/favicon.svg` with `npm run icons`.
 

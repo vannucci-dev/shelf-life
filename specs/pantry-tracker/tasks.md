@@ -71,7 +71,7 @@ Milestones:
 
 ## M3: Fast capture
 
-- [ ] **10. Barcode scanner**
+- [x] **10. Barcode scanner**
   - A camera view using `BarcodeDetector`, with a `zxing-wasm` fallback (lazy-loaded).
   - Continuous scanning into a batch tray, with a haptic or beep on each detection.
   - _Req: 9.6_
