@@ -1,21 +1,23 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
 /**
- * The app's two top-level views. Paths are real URLs so a push notification
+ * The app's top-level views. Paths are real URLs so a push notification
  * can deep-link to `/use-soon` (Req 5.3, design §4.4). The service worker's
  * navigate fallback serves the app shell for both.
  */
-export type Route = 'inventory' | 'use-soon';
+export type Route = 'inventory' | 'use-soon' | 'search';
 
 export const ROUTE_PATHS: Readonly<Record<Route, string>> = {
   inventory: '/',
   'use-soon': '/use-soon',
+  search: '/search',
 };
 
 /** Unknown paths show the inventory rather than a dead end. */
 export function routeFromPath(pathname: string): Route {
   const path = pathname.replace(/\/+$/, '') || '/';
-  return path === ROUTE_PATHS['use-soon'] ? 'use-soon' : 'inventory';
+  const match = (Object.keys(ROUTE_PATHS) as Route[]).find((r) => ROUTE_PATHS[r] === path);
+  return match ?? 'inventory';
 }
 
 const NAVIGATE_EVENT = 'shelf-life:navigate';

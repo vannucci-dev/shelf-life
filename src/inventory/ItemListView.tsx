@@ -7,6 +7,13 @@ import { LOCATION_LABELS } from './locations';
 import { useRepository } from './repositoryContext';
 import { Sheet } from './Sheet';
 
+/** Entries that share a name, shown together (Req 6.3). */
+export interface ItemGroup {
+  key: string;
+  name: string;
+  items: readonly Item[];
+}
+
 type Panel =
   { kind: 'add' } | { kind: 'edit'; item: Item } | { kind: 'used-up'; item: Item } | null;
 
@@ -29,6 +36,8 @@ interface Props {
   addLocation?: Location;
   /** Show each item's location on its row, for lists that span locations. */
   showLocation?: boolean;
+  /** The same items in groups. Groups of two or more get a heading with the entry count. */
+  groups?: readonly ItemGroup[] | null;
 }
 
 /**
@@ -43,6 +52,7 @@ export function ItemListView({
   empty,
   addLocation,
   showLocation = false,
+  groups,
 }: Props) {
   const repo = useRepository();
   const [panel, setPanel] = useState<Panel>(null);
@@ -113,23 +123,40 @@ export function ItemListView({
     if (next === 0) setPanel({ kind: 'used-up', item: updated });
   }
 
+  const renderRow = (item: Item) => (
+    <ItemRow
+      key={item.id}
+      item={item}
+      today={today}
+      soonDays={soonDays}
+      showLocation={showLocation}
+      onOpen={(i) => setPanel({ kind: 'edit', item: i })}
+      onStep={(i, d) => void step(i, d)}
+    />
+  );
+
   return (
     <>
       {items === null ? null : items.length === 0 ? (
         <div className="empty-state">{empty}</div>
       ) : (
         <ul className="item-list" aria-label={listLabel}>
-          {items.map((item) => (
-            <ItemRow
-              key={item.id}
-              item={item}
-              today={today}
-              soonDays={soonDays}
-              showLocation={showLocation}
-              onOpen={(i) => setPanel({ kind: 'edit', item: i })}
-              onStep={(i, d) => void step(i, d)}
-            />
-          ))}
+          {groups
+            ? groups.map((group) =>
+                group.items.length === 1 ? (
+                  renderRow(group.items[0]!)
+                ) : (
+                  <li key={group.key} className="item-group">
+                    <h3 className="item-group-heading" id={`group-${group.items[0]!.id}`}>
+                      {group.name} <span className="muted">· {group.items.length} entries</span>
+                    </h3>
+                    <ul className="item-list" aria-labelledby={`group-${group.items[0]!.id}`}>
+                      {group.items.map(renderRow)}
+                    </ul>
+                  </li>
+                ),
+              )
+            : items.map(renderRow)}
         </ul>
       )}
 

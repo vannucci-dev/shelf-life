@@ -7,6 +7,10 @@ describe('routeFromPath', () => {
     expect(routeFromPath('/use-soon/')).toBe('use-soon');
   });
 
+  it('maps /search', () => {
+    expect(routeFromPath('/search')).toBe('search');
+  });
+
   it('shows the inventory for the root and unknown paths', () => {
     expect(routeFromPath('/')).toBe('inventory');
     expect(routeFromPath('')).toBe('inventory');

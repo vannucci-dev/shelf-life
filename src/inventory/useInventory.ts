@@ -10,7 +10,7 @@ export function sortByExpiry(items: readonly Item[]): Item[] {
     if (da && db && da !== db) return da < db ? -1 : 1;
     if (da && !db) return -1;
     if (!da && db) return 1;
-    return a.name.localeCompare(b.name);
+    return a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
   });
 }
 
