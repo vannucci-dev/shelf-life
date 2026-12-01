@@ -199,6 +199,14 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
         .sort((a, b) => a.created_at.localeCompare(b.created_at));
     },
 
+    /** Every non-deleted item, including used and thrown away ones, oldest first. For export (Req 7.4). */
+    async listAll(): Promise<Item[]> {
+      const rows = await db.items.where('owner_id').equals(ownerId).toArray();
+      return rows
+        .filter((i) => !i.deleted_at)
+        .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    },
+
     /**
      * Calls `onChange` with every active item now, then again after each write to
      * the items table: from this screen, another screen, another tab or (later) sync.

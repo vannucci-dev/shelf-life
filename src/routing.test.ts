@@ -7,6 +7,10 @@ describe('routeFromPath', () => {
     expect(routeFromPath('/use-soon/')).toBe('use-soon');
   });
 
+  it('maps /settings', () => {
+    expect(routeFromPath('/settings')).toBe('settings');
+  });
+
   it('maps /search', () => {
     expect(routeFromPath('/search')).toBe('search');
   });

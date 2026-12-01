@@ -49,7 +49,7 @@ Milestones:
   - Duplicate entries are grouped, with each one showing its own quantity and date.
   - _Req: 6.1–6.3_
 
-- [ ] **7. Settings and export**
+- [x] **7. Settings and export**
   - Expiring-soon days, a dietary preferences placeholder, and a keep-photos toggle.
   - CSV and JSON export generated client-side.
   - _Req: 3.1, 7.4, 8.2_
