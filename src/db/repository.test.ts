@@ -372,3 +372,21 @@ describe('items.watchActive', () => {
     expect(seen).toHaveLength(count);
   });
 });
+
+describe('items.listAll', () => {
+  it('returns active and finished items but not deleted ones, oldest first', async () => {
+    const milk = await repo.items.create({ name: 'Milk', location: 'fridge' });
+    clock = '2026-12-01T10:01:00.000Z';
+    const eggs = await repo.items.create({ name: 'Eggs', location: 'fridge' });
+    const typo = await repo.items.create({ name: 'Mlik', location: 'fridge' });
+    await repo.items.finish(eggs.id, 'consumed');
+    await repo.items.remove(typo.id);
+
+    const all = await repo.items.listAll();
+    expect(all.map((i) => [i.name, i.status])).toEqual([
+      ['Milk', 'active'],
+      ['Eggs', 'consumed'],
+    ]);
+    expect(all[0]!.id).toBe(milk.id);
+  });
+});
