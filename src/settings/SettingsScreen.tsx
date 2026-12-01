@@ -3,6 +3,7 @@ import type { Settings } from '../domain';
 import { toLocalIsoDate } from '../domain';
 import { downloadFile, exportFileName, itemsToCsv, toJsonExport } from '../export/exportData';
 import { useRepository } from '../inventory/repositoryContext';
+import { AccountSection } from './AccountSection';
 import { DIETARY_OPTIONS, MAX_SOON_DAYS } from './options';
 
 function parseDays(text: string): number | null {
@@ -14,7 +15,7 @@ function parseDays(text: string): number | null {
 /**
  * App settings and data export (task 7): the expiring-soon window (Req 3.1),
  * dietary preferences for recipes later, keeping original photos (Req 8.2),
- * and CSV / JSON export generated on the device (Req 7.4).
+ * CSV / JSON export generated on the device (Req 7.4), and the account (task 8).
  * Every change saves straight away; there is no Save button.
  */
 export function SettingsScreen() {
@@ -169,6 +170,8 @@ export function SettingsScreen() {
           </button>
         </div>
       </section>
+
+      <AccountSection />
 
       {error && (
         <p className="form-error" role="alert">

@@ -56,7 +56,7 @@ Milestones:
 
 ## M2: Sync and accounts
 
-- [ ] **8. Supabase project and schema**
+- [x] **8. Supabase project and schema**
   - SQL migrations for `items`, `products`, `user_product_overrides`, `saved_recipes`, `settings` and `push_subscriptions`.
   - Row-level security on `owner_id = auth.uid()`. `products` is read-only to clients.
   - Auth with email magic link.

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { AuthContext } from './auth/authContext.ts';
+import type { AuthService } from './auth/authService.ts';
 import type { Repository } from './db';
 import type { Location } from './domain';
 import { InventoryScreen } from './inventory/InventoryScreen.tsx';
@@ -27,80 +29,84 @@ const VIEWS: readonly { route: Route; label: string }[] = [
 interface Props {
   /** Defaults to the app-wide repository. Tests pass one on a throwaway database. */
   repository?: Repository;
+  /** Defaults to the app-wide auth service. Tests pass a fake, or `null` for no backend. */
+  auth?: AuthService | null;
 }
 
-export function App({ repository }: Props) {
+export function App({ repository, auth }: Props) {
   const online = useOnlineStatus();
   const [route, navigate] = useRoute();
   const [selected, setSelected] = useState<Location>('fridge');
 
   return (
     <RepositoryContext.Provider value={repository ?? null}>
-      <div className="app">
-        <header className="app-header">
-          <h1>Shelf Life</h1>
-          {!online && (
-            <span className="offline-badge" role="status">
-              Offline
-            </span>
-          )}
-        </header>
+      <AuthContext.Provider value={auth}>
+        <div className="app">
+          <header className="app-header">
+            <h1>Shelf Life</h1>
+            {!online && (
+              <span className="offline-badge" role="status">
+                Offline
+              </span>
+            )}
+          </header>
 
-        <nav className="views" aria-label="Views">
-          {VIEWS.map((view) => (
-            <a
-              key={view.route}
-              href={ROUTE_PATHS[view.route]}
-              className="view-link"
-              aria-current={route === view.route ? 'page' : undefined}
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                e.preventDefault();
-                navigate(view.route);
-              }}
-            >
-              {view.label}
-            </a>
-          ))}
-        </nav>
+          <nav className="views" aria-label="Views">
+            {VIEWS.map((view) => (
+              <a
+                key={view.route}
+                href={ROUTE_PATHS[view.route]}
+                className="view-link"
+                aria-current={route === view.route ? 'page' : undefined}
+                onClick={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  e.preventDefault();
+                  navigate(view.route);
+                }}
+              >
+                {view.label}
+              </a>
+            ))}
+          </nav>
 
-        {route === 'settings' ? (
-          <main aria-labelledby="settings-heading">
-            <h2 id="settings-heading" className="view-heading">
-              Settings
-            </h2>
-            <SettingsScreen />
-          </main>
-        ) : route === 'search' ? (
-          <main aria-labelledby="search-heading">
-            <h2 id="search-heading" className="view-heading">
-              Search
-            </h2>
-            <SearchScreen />
-          </main>
-        ) : route === 'use-soon' ? (
-          <main aria-labelledby="use-soon-heading">
-            <h2 id="use-soon-heading" className="view-heading">
-              Use soon
-            </h2>
-            <UseSoonScreen />
-          </main>
-        ) : (
-          <>
-            <LocationTabs
-              tabs={TABS}
-              selected={selected}
-              onSelect={(id) => setSelected(id as Location)}
-            />
-
-            <main role="tabpanel" id={`panel-${selected}`} aria-labelledby={`tab-${selected}`}>
-              <InventoryScreen key={selected} location={selected} />
+          {route === 'settings' ? (
+            <main aria-labelledby="settings-heading">
+              <h2 id="settings-heading" className="view-heading">
+                Settings
+              </h2>
+              <SettingsScreen />
             </main>
-          </>
-        )}
+          ) : route === 'search' ? (
+            <main aria-labelledby="search-heading">
+              <h2 id="search-heading" className="view-heading">
+                Search
+              </h2>
+              <SearchScreen />
+            </main>
+          ) : route === 'use-soon' ? (
+            <main aria-labelledby="use-soon-heading">
+              <h2 id="use-soon-heading" className="view-heading">
+                Use soon
+              </h2>
+              <UseSoonScreen />
+            </main>
+          ) : (
+            <>
+              <LocationTabs
+                tabs={TABS}
+                selected={selected}
+                onSelect={(id) => setSelected(id as Location)}
+              />
 
-        <UpdatePrompt />
-      </div>
+              <main role="tabpanel" id={`panel-${selected}`} aria-labelledby={`tab-${selected}`}>
+                <InventoryScreen key={selected} location={selected} />
+              </main>
+            </>
+          )}
+
+          <UpdatePrompt />
+        </div>
+      </AuthContext.Provider>
     </RepositoryContext.Provider>
   );
 }

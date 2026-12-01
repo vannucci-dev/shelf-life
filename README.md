@@ -2,7 +2,7 @@
 
 Track what's in your fridge, freezer, pantry and spice rack. Add items from a photo or a barcode, get reminded before things expire, and get recipe ideas that use them up.
 
-> **Status:** early development. The app shell is in place (task 1 of [tasks.md](specs/pantry-tracker/tasks.md)); inventory features come next.
+> **Status:** early development. Manual inventory works offline on one device (milestone M1 of [tasks.md](specs/pantry-tracker/tasks.md)). The Supabase schema and sign-in are in place; syncing between devices (task 9) comes next.
 
 ## Planned features
 
@@ -40,6 +40,27 @@ npm run e2e          # Playwright, desktop and mobile viewports, against the pro
 The service worker only exists in the production build, so test installing and offline mode with `npm run build && npm run preview`. Browsers only allow installing over HTTPS or on localhost, so trying it on a phone before the app is deployed (task 20) needs an HTTPS tunnel to the preview server.
 
 App icons are generated from `public/favicon.svg` with `npm run icons`.
+
+## Backend (Supabase)
+
+Everything server-side lives in [`supabase/`](supabase/):
+
+| Path | What it is |
+|------|------------|
+| `migrations/` | SQL schema: tables, row-level security, the private `thumbnails` bucket |
+| `tests/database/` | pgTAP tests for RLS, last-write-wins and account-deletion cascades (`supabase test db`, run in CI) |
+| `functions/delete-account/` | Edge function that deletes the caller's stored files, then their account (Req 8.3) |
+| `templates/` | Sign-in emails with both a magic link and a 6-digit code |
+
+The app runs without a backend: with no Supabase settings, Settings says sign-in isn't set up and everything stays on the device. To turn sign-in on locally, copy `.env.example` to `.env.local` and fill in the publishable key from the Supabase dashboard (Project Settings > API Keys). Never put the secret / service-role key or the database password in a `VITE_` variable; those are bundled into the app.
+
+Migrations and edge functions deploy to the hosted project from GitHub Actions ([`supabase-deploy.yml`](.github/workflows/supabase-deploy.yml)) when they change on `main`, once the repository has `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` secrets. To work against a local stack instead (needs Docker): `npx supabase@3.5.0 start`, then `npx supabase@3.5.0 test db`.
+
+Hosted project settings that live in the dashboard rather than in code:
+
+- **Authentication > URL Configuration**: the site URL and allowed redirect URLs (`http://localhost:5173/**` for development, plus the deployed URL after task 20).
+- **Authentication > Emails**: the *Magic link* and *Confirm signup* templates, copied from `supabase/templates/`. The code matters on iPhone: an app added to the home screen doesn't share Safari's storage, so tapping the link signs in Safari, not the app.
+- Supabase's built-in email sender is rate limited and meant for testing; set up custom SMTP before sharing the app.
 
 ## Specs
 

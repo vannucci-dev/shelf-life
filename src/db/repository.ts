@@ -78,7 +78,7 @@ export interface RepositoryOptions {
   newId?: () => string;
 }
 
-/** Owner id used before the user signs in (task 8 reassigns it on first sync). */
+/** Owner id used before the user signs in (the sync engine, task 9, reassigns it on first sync). */
 export const LOCAL_OWNER_ID = 'local';
 
 export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
@@ -307,7 +307,23 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
     },
   };
 
-  return { ownerId, items, settings, overrides, products, outbox };
+  /**
+   * Hard-deletes everything stored on this device, including pending sync
+   * changes. Used after account deletion (Req 8.3); nothing is queued to sync.
+   */
+  async function clearAll(): Promise<void> {
+    await db.transaction('rw', [db.items, db.settings, db.overrides, db.products, db.outbox], () =>
+      Promise.all([
+        db.items.clear(),
+        db.settings.clear(),
+        db.overrides.clear(),
+        db.products.clear(),
+        db.outbox.clear(),
+      ]),
+    );
+  }
+
+  return { ownerId, items, settings, overrides, products, outbox, clearAll };
 }
 
 export type Repository = ReturnType<typeof createRepository>;
