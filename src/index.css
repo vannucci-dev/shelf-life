@@ -467,3 +467,36 @@ main {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
+
+.search-controls {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.search-controls .field-row {
+  flex-wrap: wrap;
+}
+
+.search-controls .field-row .field {
+  min-width: 8rem;
+}
+
+.result-count {
+  margin: 0.75rem 0 0;
+  font-size: 0.85rem;
+}
+
+.item-group {
+  border-left: 2px solid var(--border);
+  padding-left: 0.5rem;
+}
+
+.item-group-heading {
+  margin: 0.25rem 0 0;
+  font-size: 0.95rem;
+}
+
+.item-group-heading .muted {
+  font-weight: 400;
+}

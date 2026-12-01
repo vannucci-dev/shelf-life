@@ -8,6 +8,7 @@ import { LocationTabs, type LocationTab } from './LocationTabs.tsx';
 import { UpdatePrompt } from './pwa/UpdatePrompt.tsx';
 import { useOnlineStatus } from './pwa/useOnlineStatus.ts';
 import { ROUTE_PATHS, useRoute, type Route } from './routing.ts';
+import { SearchScreen } from './search/SearchScreen.tsx';
 import { UseSoonScreen } from './use-soon/UseSoonScreen.tsx';
 
 const TABS: readonly LocationTab[] = (Object.keys(LOCATION_LABELS) as Location[]).map((id) => ({
@@ -18,6 +19,7 @@ const TABS: readonly LocationTab[] = (Object.keys(LOCATION_LABELS) as Location[]
 const VIEWS: readonly { route: Route; label: string }[] = [
   { route: 'inventory', label: 'Inventory' },
   { route: 'use-soon', label: 'Use soon' },
+  { route: 'search', label: 'Search' },
 ];
 
 interface Props {
@@ -60,7 +62,14 @@ export function App({ repository }: Props) {
           ))}
         </nav>
 
-        {route === 'use-soon' ? (
+        {route === 'search' ? (
+          <main aria-labelledby="search-heading">
+            <h2 id="search-heading" className="view-heading">
+              Search
+            </h2>
+            <SearchScreen />
+          </main>
+        ) : route === 'use-soon' ? (
           <main aria-labelledby="use-soon-heading">
             <h2 id="use-soon-heading" className="view-heading">
               Use soon

@@ -44,7 +44,7 @@ Milestones:
   - Estimated dates are labelled everywhere ("~ 4 Dec").
   - _Req: 3.2, 4.2, 4.3_
 
-- [ ] **6. Search, filter and sort**
+- [x] **6. Search, filter and sort**
   - MiniSearch index kept in sync with Dexie: partial and case-insensitive matching, filters by location and status, and sorting by name, expiry or date added.
   - Duplicate entries are grouped, with each one showing its own quantity and date.
   - _Req: 6.1–6.3_

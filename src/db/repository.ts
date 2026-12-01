@@ -12,6 +12,7 @@ import {
   type ShelfLifeRule,
   type UserProductOverride,
 } from '../domain';
+import { liveQuery } from 'dexie';
 import { ShelfLifeDB, type OutboxEntry, type StoredSettings, type SyncedTable } from './schema';
 
 /**
@@ -196,6 +197,19 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
       return rows
         .filter((i) => !i.deleted_at && (!location || i.location === location))
         .sort((a, b) => a.created_at.localeCompare(b.created_at));
+    },
+
+    /**
+     * Calls `onChange` with every active item now, then again after each write to
+     * the items table: from this screen, another screen, another tab or (later) sync.
+     * Returns a function that stops watching.
+     */
+    watchActive(onChange: (items: Item[]) => void, onError?: (error: unknown) => void): () => void {
+      const subscription = liveQuery(() => items.listActive()).subscribe({
+        next: onChange,
+        error: onError ?? ((error: unknown) => console.error('watchActive failed', error)),
+      });
+      return () => subscription.unsubscribe();
     },
   };
 

@@ -342,3 +342,33 @@ describe('persistence', () => {
     expect(await repo.items.get(created.id)).toEqual(created);
   });
 });
+
+describe('items.watchActive', () => {
+  it('emits the active items now and after every write, until stopped', async () => {
+    const seen: string[][] = [];
+    const next = () =>
+      new Promise<void>((resolve) => {
+        const count = seen.length;
+        const check = () => (seen.length > count ? resolve() : setTimeout(check, 5));
+        check();
+      });
+
+    const stop = repo.items.watchActive((items) => seen.push(items.map((i) => i.name)));
+    await next();
+    expect(seen.at(-1)).toEqual([]);
+
+    const milk = await repo.items.create({ name: 'Milk', location: 'fridge' });
+    await next();
+    expect(seen.at(-1)).toEqual(['Milk']);
+
+    await repo.items.finish(milk.id, 'consumed');
+    await next();
+    expect(seen.at(-1)).toEqual([]);
+
+    stop();
+    const count = seen.length;
+    await repo.items.create({ name: 'Eggs', location: 'fridge' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(seen).toHaveLength(count);
+  });
+});
