@@ -564,3 +564,159 @@ main {
 .account-danger p {
   color: var(--danger);
 }
+
+/* Barcode scanner (task 10) */
+
+.app-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.scan-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 0.9rem;
+  border-radius: 999px;
+  background: var(--brand);
+  color: var(--brand-contrast);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.scan-link[aria-current='page'] {
+  background: transparent;
+  color: var(--brand);
+  border: 1px solid var(--brand);
+}
+
+.scan-link:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.scanner {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  padding-bottom: 2rem;
+}
+
+.scanner-toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.viewfinder {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  max-height: 55dvh;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: #000;
+}
+
+.viewfinder[hidden] {
+  display: none;
+}
+
+.viewfinder video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.viewfinder-guide {
+  position: absolute;
+  inset: 30% 10%;
+  border: 2px solid rgb(255 255 255 / 0.85);
+  border-radius: 0.5rem;
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.25);
+  pointer-events: none;
+}
+
+.viewfinder-flash {
+  position: absolute;
+  inset: 0;
+  border: 4px solid #6fbf95;
+  border-radius: 1rem;
+  background: rgb(111 191 149 / 0.25);
+  pointer-events: none;
+  animation: scan-flash 0.4s ease-out forwards;
+}
+
+@keyframes scan-flash {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viewfinder-flash {
+    animation-duration: 0.01s;
+  }
+}
+
+.scanner-status {
+  margin: 0;
+}
+
+.scanner-typed {
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.tray h3 {
+  margin: 0.5rem 0 0;
+  font-size: 1rem;
+}
+
+.tray-list {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.tray-entry {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.75rem;
+  transition: border-color 0.3s;
+}
+
+.tray-entry.recent {
+  border-color: var(--brand);
+}
+
+.tray-code {
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

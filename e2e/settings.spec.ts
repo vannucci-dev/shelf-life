@@ -14,9 +14,12 @@ test('settings save across reloads and export downloads a CSV', async ({ page })
   await expect(page).toHaveURL(/\/settings$/);
   const days = page.getByLabel('Expiring soon window (days)');
   await days.fill('5');
-  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+  const saved = page.getByRole('status').filter({ hasText: 'Saved' });
+  await expect(saved).toBeVisible();
+  // Let the first "Saved" clear, so the next one really belongs to the switch.
+  await expect(saved).toBeHidden();
   await page.getByRole('switch', { name: 'Keep original photos' }).check();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+  await expect(saved).toBeVisible();
 
   await page.reload();
   await expect(days).toHaveValue('5');

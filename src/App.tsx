@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type MouseEvent } from 'react';
 import { AuthContext } from './auth/authContext.ts';
 import { getAuthService, type AuthService } from './auth/authService.ts';
 import { getRepository, type Repository } from './db';
@@ -10,6 +10,8 @@ import { LocationTabs, type LocationTab } from './LocationTabs.tsx';
 import { UpdatePrompt } from './pwa/UpdatePrompt.tsx';
 import { useOnlineStatus } from './pwa/useOnlineStatus.ts';
 import { ROUTE_PATHS, useRoute, type Route } from './routing.ts';
+import { primeScanFeedback } from './scanner/feedback.ts';
+import { ScannerScreen } from './scanner/ScannerScreen.tsx';
 import { SearchScreen } from './search/SearchScreen.tsx';
 import { SettingsScreen } from './settings/SettingsScreen.tsx';
 import { getSyncRemote, type SyncRemote } from './sync/remote.ts';
@@ -28,6 +30,11 @@ const VIEWS: readonly { route: Route; label: string }[] = [
   { route: 'search', label: 'Search' },
   { route: 'settings', label: 'Settings' },
 ];
+
+/** Let Cmd/Ctrl/Shift-click open links in a new tab as usual. */
+function isModifiedClick(e: MouseEvent<HTMLAnchorElement>) {
+  return e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0;
+}
 
 interface Props {
   /** Defaults to the app-wide repository. Tests pass one on a throwaway database. */
@@ -56,11 +63,27 @@ export function App({ repository, auth, sync }: Props) {
           <div className="app">
             <header className="app-header">
               <h1>Shelf Life</h1>
-              {!online && (
-                <span className="offline-badge" role="status">
-                  Offline
-                </span>
-              )}
+              <div className="app-header-actions">
+                {!online && (
+                  <span className="offline-badge" role="status">
+                    Offline
+                  </span>
+                )}
+                <a
+                  href={ROUTE_PATHS.scan}
+                  className="scan-link"
+                  aria-current={route === 'scan' ? 'page' : undefined}
+                  onClick={(e) => {
+                    if (isModifiedClick(e)) return;
+                    e.preventDefault();
+                    // Audio may only start from a tap, so unlock the scan beep here.
+                    primeScanFeedback();
+                    navigate('scan');
+                  }}
+                >
+                  Scan
+                </a>
+              </div>
             </header>
 
             <nav className="views" aria-label="Views">
@@ -71,7 +94,7 @@ export function App({ repository, auth, sync }: Props) {
                   className="view-link"
                   aria-current={route === view.route ? 'page' : undefined}
                   onClick={(e) => {
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    if (isModifiedClick(e)) return;
                     e.preventDefault();
                     navigate(view.route);
                   }}
@@ -81,7 +104,14 @@ export function App({ repository, auth, sync }: Props) {
               ))}
             </nav>
 
-            {route === 'settings' ? (
+            {route === 'scan' ? (
+              <main aria-labelledby="scan-heading">
+                <h2 id="scan-heading" className="view-heading">
+                  Scan barcodes
+                </h2>
+                <ScannerScreen onDone={() => navigate('inventory')} />
+              </main>
+            ) : route === 'settings' ? (
               <main aria-labelledby="settings-heading">
                 <h2 id="settings-heading" className="view-heading">
                   Settings
