@@ -7,11 +7,18 @@ import { RepositoryContext } from './inventory/repositoryContext.ts';
 import { LocationTabs, type LocationTab } from './LocationTabs.tsx';
 import { UpdatePrompt } from './pwa/UpdatePrompt.tsx';
 import { useOnlineStatus } from './pwa/useOnlineStatus.ts';
+import { ROUTE_PATHS, useRoute, type Route } from './routing.ts';
+import { UseSoonScreen } from './use-soon/UseSoonScreen.tsx';
 
 const TABS: readonly LocationTab[] = (Object.keys(LOCATION_LABELS) as Location[]).map((id) => ({
   id,
   label: LOCATION_LABELS[id],
 }));
+
+const VIEWS: readonly { route: Route; label: string }[] = [
+  { route: 'inventory', label: 'Inventory' },
+  { route: 'use-soon', label: 'Use soon' },
+];
 
 interface Props {
   /** Defaults to the app-wide repository. Tests pass one on a throwaway database. */
@@ -20,6 +27,7 @@ interface Props {
 
 export function App({ repository }: Props) {
   const online = useOnlineStatus();
+  const [route, navigate] = useRoute();
   const [selected, setSelected] = useState<Location>('fridge');
 
   return (
@@ -34,15 +42,44 @@ export function App({ repository }: Props) {
           )}
         </header>
 
-        <LocationTabs
-          tabs={TABS}
-          selected={selected}
-          onSelect={(id) => setSelected(id as Location)}
-        />
+        <nav className="views" aria-label="Views">
+          {VIEWS.map((view) => (
+            <a
+              key={view.route}
+              href={ROUTE_PATHS[view.route]}
+              className="view-link"
+              aria-current={route === view.route ? 'page' : undefined}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                navigate(view.route);
+              }}
+            >
+              {view.label}
+            </a>
+          ))}
+        </nav>
 
-        <main role="tabpanel" id={`panel-${selected}`} aria-labelledby={`tab-${selected}`}>
-          <InventoryScreen key={selected} location={selected} />
-        </main>
+        {route === 'use-soon' ? (
+          <main aria-labelledby="use-soon-heading">
+            <h2 id="use-soon-heading" className="view-heading">
+              Use soon
+            </h2>
+            <UseSoonScreen />
+          </main>
+        ) : (
+          <>
+            <LocationTabs
+              tabs={TABS}
+              selected={selected}
+              onSelect={(id) => setSelected(id as Location)}
+            />
+
+            <main role="tabpanel" id={`panel-${selected}`} aria-labelledby={`tab-${selected}`}>
+              <InventoryScreen key={selected} location={selected} />
+            </main>
+          </>
+        )}
 
         <UpdatePrompt />
       </div>

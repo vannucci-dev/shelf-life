@@ -76,6 +76,43 @@ body {
   color: var(--muted);
 }
 
+.views {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  margin: 0.25rem 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.view-link {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  border-radius: 999px;
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.view-link[aria-current='page'] {
+  background: var(--brand);
+  color: var(--brand-contrast);
+}
+
+.view-link:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.view-heading {
+  margin: 0.75rem 0 0;
+  font-size: 1.15rem;
+}
+
 .tabs {
   display: flex;
   gap: 0.5rem;
@@ -213,6 +250,10 @@ main {
   gap: 0.4rem;
   font-size: 0.85rem;
   color: var(--muted);
+}
+
+.item-location::before {
+  content: '· ';
 }
 
 .badge {

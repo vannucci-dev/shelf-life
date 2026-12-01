@@ -39,7 +39,7 @@ Milestones:
   - A "Used / Thrown away" action that records the reason.
   - _Req: 1.1–1.6, 3.4_
 
-- [ ] **5. Use soon view**
+- [x] **5. Use soon view**
   - Cross-location list of expiring and expired items, sorted by effective expiry ascending.
   - Estimated dates are labelled everywhere ("~ 4 Dec").
   - _Req: 3.2, 4.2, 4.3_
