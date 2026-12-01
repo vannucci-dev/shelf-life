@@ -29,6 +29,16 @@ export interface OutboxEntry {
   queued_at: string;
 }
 
+/**
+ * Sync engine bookkeeping (task 9), one row per key: `account` is the user this
+ * device last synced with, and `cursor:<table>` is the newest server `synced_at`
+ * pulled for that table.
+ */
+export interface SyncStateEntry {
+  key: string;
+  value: string;
+}
+
 export const DB_NAME = 'shelf-life';
 
 export class ShelfLifeDB extends Dexie {
@@ -37,6 +47,7 @@ export class ShelfLifeDB extends Dexie {
   products!: EntityTable<Product, 'barcode'>;
   overrides!: EntityTable<UserProductOverride, 'id'>;
   outbox!: EntityTable<OutboxEntry, 'key'>;
+  sync_state!: EntityTable<SyncStateEntry, 'key'>;
 
   constructor(name: string = DB_NAME) {
     super(name);
@@ -48,5 +59,6 @@ export class ShelfLifeDB extends Dexie {
       overrides: 'id, &[owner_id+barcode], updated_at',
       outbox: 'key, queued_at',
     });
+    this.version(2).stores({ sync_state: 'key' });
   }
 }

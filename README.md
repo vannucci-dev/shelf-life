@@ -2,7 +2,7 @@
 
 Track what's in your fridge, freezer, pantry and spice rack. Add items from a photo or a barcode, get reminded before things expire, and get recipe ideas that use them up.
 
-> **Status:** early development. Manual inventory works offline on one device (milestone M1 of [tasks.md](specs/pantry-tracker/tasks.md)). The Supabase schema and sign-in are in place; syncing between devices (task 9) comes next.
+> **Status:** early development. Manual inventory works offline (milestone M1 of [tasks.md](specs/pantry-tracker/tasks.md)). Signing in (optional) syncs the inventory between your devices (M2).
 
 ## Planned features
 

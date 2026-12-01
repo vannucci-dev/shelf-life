@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useAuthService, useAuthState } from '../auth/authContext';
 import { useRepository } from '../inventory/repositoryContext';
+import { useSyncStatus, type SyncStatus } from '../sync/syncStatus';
 
 type Step = { name: 'idle' } | { name: 'sent'; email: string } | { name: 'confirm_delete' };
 
@@ -15,6 +16,7 @@ export function AccountSection() {
   const auth = useAuthService();
   const state = useAuthState(auth);
   const repo = useRepository();
+  const syncStatus = useSyncStatus();
   const [step, setStep] = useState<Step>({ name: 'idle' });
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -171,6 +173,7 @@ export function AccountSection() {
           <p>
             Signed in as <strong>{state.user.email}</strong>.
           </p>
+          <SyncStatusLine status={syncStatus} />
           {step.name === 'confirm_delete' ? (
             <div className="account-danger" role="group" aria-labelledby="delete-warning">
               <p id="delete-warning">
@@ -237,5 +240,27 @@ export function AccountSection() {
       )}
       {notice && <p role="status">{notice}</p>}
     </section>
+  );
+}
+
+const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+
+/** Req 7.3: shows that this device is syncing, and when it last did. */
+function SyncStatusLine({ status }: { status: SyncStatus }) {
+  if (status.state === 'off') return null;
+  const last = status.lastSyncedAt
+    ? `Synced with your other devices at ${timeFormat.format(status.lastSyncedAt)}.`
+    : '';
+  if (status.state === 'error') {
+    return (
+      <p className="form-error" role="status">
+        Couldn’t sync just now ({status.message}). It will try again shortly. {last}
+      </p>
+    );
+  }
+  return (
+    <p className="muted" role="status">
+      {last || 'Syncing…'}
+    </p>
   );
 }

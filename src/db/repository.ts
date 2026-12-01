@@ -10,6 +10,7 @@ import {
   type Product,
   type Settings,
   type ShelfLifeRule,
+  type SyncedRecord,
   type UserProductOverride,
 } from '../domain';
 import { liveQuery } from 'dexie';
@@ -78,7 +79,11 @@ export interface RepositoryOptions {
   newId?: () => string;
 }
 
-/** Owner id used before the user signs in (the sync engine, task 9, reassigns it on first sync). */
+/**
+ * Owner id of every local row. The device holds one person's data, so rows keep
+ * this id locally and the sync engine (task 9) swaps it for the signed-in user's
+ * id on the way to the server, and back on the way down.
+ */
 export const LOCAL_OWNER_ID = 'local';
 
 export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
@@ -308,25 +313,158 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
   };
 
   /**
+   * The local side of the sync engine (task 9). Rows written here come from the
+   * server, so they are not queued in the outbox.
+   */
+  const sync = {
+    /** Each pending change with the record as it is now (`undefined` if it no longer exists). */
+    async pending(): Promise<PendingChange[]> {
+      const entries = await outbox.pending();
+      return Promise.all(
+        entries.map(async (entry) => ({
+          entry,
+          record: (await db[entry.table].get(entry.record_id)) as SyncedRecord | undefined,
+        })),
+      );
+    },
+
+    ack: outbox.ack,
+
+    /**
+     * Stores records pulled from the server, already mapped to this device's
+     * owner id. Last write wins per record: a record older than the local copy
+     * is skipped (the local one is pending and will push), and a version the
+     * device already has is not written again. Returns how many were stored.
+     */
+    async applyRemote(table: SyncedTable, records: readonly SyncedRecord[]): Promise<number> {
+      return db.transaction('rw', db[table], db.outbox, async () => {
+        let applied = 0;
+        for (const record of records) {
+          const local = (await db[table].get(record.id)) as SyncedRecord | undefined;
+          if (local && local.updated_at > record.updated_at) continue;
+          if (local && local.updated_at === record.updated_at) {
+            // Already have this version (often our own push coming back).
+            await db.outbox.delete(`${table}:${record.id}`);
+            continue;
+          }
+
+          if (table === 'overrides') {
+            // One override per barcode: another device may have saved the same
+            // barcode under a different id. The newer one wins.
+            const remote = record as UserProductOverride;
+            const twin = await db.overrides.get({
+              owner_id: remote.owner_id,
+              barcode: remote.barcode,
+            });
+            if (twin && twin.id !== remote.id) {
+              if (twin.updated_at > remote.updated_at) continue;
+              await db.overrides.delete(twin.id);
+              await db.outbox.delete(`overrides:${twin.id}`);
+            }
+          }
+
+          if (table === 'items') {
+            const item = { ...(record as Item) };
+            const effective = effectiveExpiry(item, rules);
+            if (effective) item.effective_expiry = effective;
+            else delete item.effective_expiry;
+            await db.items.put(item);
+          } else if (table === 'settings') {
+            await db.settings.put(record as StoredSettings);
+          } else {
+            await db.overrides.put(record as UserProductOverride);
+          }
+
+          // Any pending entry was for this version or an older one, so it is superseded.
+          await db.outbox.delete(`${table}:${record.id}`);
+          applied++;
+        }
+        return applied;
+      });
+    },
+
+    async getState(key: string): Promise<string | undefined> {
+      return (await db.sync_state.get(key))?.value;
+    },
+
+    async setState(key: string, value: string): Promise<void> {
+      await db.sync_state.put({ key, value });
+    },
+
+    /**
+     * Records which account this device syncs with. If it was linked to a
+     * different account before, that account's rows (and any changes not yet
+     * pushed to it) are removed from the device first, so they don't leak into
+     * the new account. Returns true when the device was switched.
+     */
+    async linkAccount(accountId: string): Promise<boolean> {
+      return db.transaction(
+        'rw',
+        [db.items, db.settings, db.overrides, db.outbox, db.sync_state],
+        async () => {
+          const linked = (await db.sync_state.get('account'))?.value;
+          if (linked === accountId) return false;
+          const switched = linked !== undefined;
+          if (switched) {
+            await Promise.all([
+              db.items.clear(),
+              db.settings.clear(),
+              db.overrides.clear(),
+              db.outbox.clear(),
+              db.sync_state.clear(),
+            ]);
+          }
+          await db.sync_state.put({ key: 'account', value: accountId });
+          return switched;
+        },
+      );
+    },
+  };
+
+  /**
    * Hard-deletes everything stored on this device, including pending sync
    * changes. Used after account deletion (Req 8.3); nothing is queued to sync.
    */
   async function clearAll(): Promise<void> {
-    await db.transaction('rw', [db.items, db.settings, db.overrides, db.products, db.outbox], () =>
-      Promise.all([
-        db.items.clear(),
-        db.settings.clear(),
-        db.overrides.clear(),
-        db.products.clear(),
-        db.outbox.clear(),
-      ]),
+    await db.transaction(
+      'rw',
+      [db.items, db.settings, db.overrides, db.products, db.outbox, db.sync_state],
+      () =>
+        Promise.all([
+          db.items.clear(),
+          db.settings.clear(),
+          db.overrides.clear(),
+          db.products.clear(),
+          db.outbox.clear(),
+          db.sync_state.clear(),
+        ]),
     );
   }
 
-  return { ownerId, items, settings, overrides, products, outbox, clearAll };
+  /**
+   * Runs `query` now and again whenever a table it read changes: from this
+   * screen, another tab, or a sync from another device. Returns a function
+   * that stops watching.
+   */
+  function watch<T>(
+    query: () => Promise<T>,
+    onChange: (value: T) => void,
+    onError: (error: unknown) => void = (error) => console.error('watch failed', error),
+  ): () => void {
+    const subscription = liveQuery(query).subscribe({ next: onChange, error: onError });
+    return () => subscription.unsubscribe();
+  }
+
+  return { ownerId, items, settings, overrides, products, outbox, sync, watch, clearAll };
 }
 
 export type Repository = ReturnType<typeof createRepository>;
+
+/** An outbox entry and the current version of its record. */
+export interface PendingChange {
+  entry: OutboxEntry;
+  record: SyncedRecord | undefined;
+}
 
 function stripUndefined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
