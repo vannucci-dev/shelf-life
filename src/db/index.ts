@@ -12,10 +12,12 @@ export type {
   ItemPatch,
   NewItem,
   OverrideInput,
+  PendingChange,
   Repository,
   RepositoryOptions,
 } from './repository';
-export type { OutboxEntry, SyncedTable } from './schema';
+export { SYNCED_TABLES } from './schema';
+export type { OutboxEntry, StoredSettings, SyncedTable } from './schema';
 
 let repository: Repository | undefined;
 

@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { getSupabaseClient } from '../supabase/client';
 
 /**
  * Sign-in and account management (task 8, Req 7.3, 8.3), behind a small
@@ -120,22 +121,14 @@ export function createSupabaseAuthService(
 
 let service: AuthService | null | undefined;
 
-/**
- * The app-wide auth service, or `null` when this build has no Supabase
- * settings (local development without a backend, CI, the E2E suite).
- */
+/** The app-wide auth service, or `null` when this build has no Supabase settings. */
 export function getAuthService(): AuthService | null {
   if (service !== undefined) return service;
-  const url = import.meta.env.VITE_SUPABASE_URL;
-  const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-  service =
-    url && key
-      ? createSupabaseAuthService(
-          createClient(url, key, {
-            auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
-          }),
-          { emailHasCode: import.meta.env.VITE_AUTH_EMAIL_CODE === 'true' },
-        )
-      : null;
+  const client = getSupabaseClient();
+  service = client
+    ? createSupabaseAuthService(client, {
+        emailHasCode: import.meta.env.VITE_AUTH_EMAIL_CODE === 'true',
+      })
+    : null;
   return service;
 }

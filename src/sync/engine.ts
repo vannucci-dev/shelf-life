@@ -1,0 +1,138 @@
+import { SYNCED_TABLES, type PendingChange, type Repository, type SyncedTable } from '../db';
+import { SyncError, type SyncRemote } from './remote';
+import { fromServerRow, toServerRow } from './rows';
+
+/**
+ * The sync engine (task 9, Req 7.2, 7.3, ADR-0002).
+ *
+ * One run pushes the outbox, then pulls every row the server has written since
+ * the last pull. Last write wins per record by `updated_at`: Postgres keeps the
+ * newer version when a push arrives late (the `keep_newest_write` trigger), and
+ * the device skips a pulled row older than its own copy. Soft deletes are just
+ * another write (`deleted_at`), so they propagate the same way.
+ *
+ * The pull cursor is the server's `synced_at`, not `updated_at`: a device that
+ * was offline pushes old `updated_at` values after other devices have pulled
+ * past them, but the server stamps `synced_at` when the row arrives.
+ */
+
+export interface SyncResult {
+  /** Records sent to the server. */
+  pushed: number;
+  /** Server rows stored on this device. */
+  pulled: number;
+  /** Records the server refused as invalid. They are dropped from the outbox so they can't block sync. */
+  rejected: number;
+}
+
+export interface SyncEngineOptions {
+  repo: Repository;
+  remote: SyncRemote;
+  /** The signed-in user's id. */
+  userId: string;
+  /** Rows per pull request. */
+  pageSize?: number;
+  /**
+   * How far back before the cursor each pull starts. `synced_at` is stamped
+   * when a row is written but becomes visible when its transaction commits, so
+   * a slow concurrent write can land just behind the cursor. Re-reading a few
+   * seconds is cheap and harmless, since applying a row twice changes nothing.
+   */
+  overlapMs?: number;
+}
+
+export interface SyncEngine {
+  sync(): Promise<SyncResult>;
+}
+
+const PUSH_BATCH = 200;
+
+export function createSyncEngine({
+  repo,
+  remote,
+  userId,
+  pageSize = 500,
+  overlapMs = 5_000,
+}: SyncEngineOptions): SyncEngine {
+  const localOwner = repo.ownerId;
+
+  async function push(): Promise<Pick<SyncResult, 'pushed' | 'rejected'>> {
+    const changes = await repo.sync.pending();
+    let pushed = 0;
+    let rejected = 0;
+
+    // Entries whose record is gone (e.g. cleared) have nothing to send.
+    const gone = changes.filter((c) => !c.record).map((c) => c.entry);
+    if (gone.length) await repo.sync.ack(gone);
+
+    for (const table of SYNCED_TABLES) {
+      const forTable = changes.filter((c) => c.entry.table === table && c.record);
+      for (let i = 0; i < forTable.length; i += PUSH_BATCH) {
+        const batch = forTable.slice(i, i + PUSH_BATCH);
+        const result = await pushBatch(table, batch);
+        pushed += result.pushed;
+        rejected += result.rejected;
+      }
+    }
+    return { pushed, rejected };
+  }
+
+  async function pushBatch(table: SyncedTable, batch: PendingChange[]) {
+    const rows = batch.map((c) => toServerRow(table, c.record!, userId));
+    try {
+      await remote.push(table, rows);
+      await repo.sync.ack(batch.map((c) => c.entry));
+      return { pushed: batch.length, rejected: 0 };
+    } catch (error) {
+      if (!(error instanceof SyncError && error.permanent)) throw error;
+    }
+
+    // The server refused the batch. Send the rows one at a time so one bad row
+    // doesn't hold back the rest, and drop any the server refuses on its own.
+    let pushed = 0;
+    let rejected = 0;
+    for (const [index, change] of batch.entries()) {
+      try {
+        await remote.push(table, [rows[index]!]);
+        pushed++;
+      } catch (error) {
+        if (!(error instanceof SyncError && error.permanent)) throw error;
+        console.warn(`Sync: the server refused ${table} ${change.entry.record_id}`, error);
+        rejected++;
+      }
+      await repo.sync.ack([change.entry]);
+    }
+    return { pushed, rejected };
+  }
+
+  async function pull(): Promise<number> {
+    let pulled = 0;
+    for (const table of SYNCED_TABLES) {
+      const cursorKey = `cursor:${table}`;
+      const cursor = await repo.sync.getState(cursorKey);
+      let after =
+        cursor && overlapMs > 0 ? new Date(Date.parse(cursor) - overlapMs).toISOString() : cursor;
+      for (;;) {
+        const rows = await remote.pull(table, after, pageSize);
+        if (rows.length === 0) break;
+        const records = rows.map((row) => fromServerRow(table, row, localOwner));
+        pulled += await repo.sync.applyRemote(table, records);
+        // Keep the server's own string: it has microseconds, a JS Date doesn't.
+        after = rows[rows.length - 1]!.synced_at;
+        await repo.sync.setState(cursorKey, after);
+        if (rows.length < pageSize) break;
+      }
+    }
+    return pulled;
+  }
+
+  return {
+    async sync() {
+      const switched = await repo.sync.linkAccount(userId);
+      if (switched) console.info('Sync: signed in to a different account; cleared this device.');
+      const { pushed, rejected } = await push();
+      const pulled = await pull();
+      return { pushed, pulled, rejected };
+    },
+  };
+}

@@ -4,7 +4,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(26);
+select plan(31);
 
 -- Two users. auth.uid() reads the `sub` claim of the request JWT.
 insert into auth.users (id, email)
@@ -110,6 +110,43 @@ select throws_ok($$
     updated_at = '2026-12-01T12:00:00Z'
   where id = 'aaaaaaaa-0000-4000-8000-000000000001'
 $$, '42501', null, 'a user cannot hand a row to someone else');
+
+-- Upserts shaped like the sync engine's pushes (task 9) ---------------------
+
+select lives_ok($$
+  insert into public.items (id, owner_id, name, location, expiry_kind, updated_at)
+  values ('aaaaaaaa-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111',
+          'Stale milk', 'fridge', 'use_by', '2026-12-01T09:30:00Z')
+  on conflict (id) do update
+    set name = excluded.name, updated_at = excluded.updated_at
+$$, 'a late upsert of an older version does not fail');
+
+select is(
+  (select name from public.items where id = 'aaaaaaaa-0000-4000-8000-000000000001'),
+  'Oat milk', 'a late upsert of an older version leaves the newer row');
+
+-- Another device saved an override for the same barcode under its own id.
+select lives_ok($$
+  insert into public.user_product_overrides (id, owner_id, barcode, name, updated_at)
+  values ('aaaaaaaa-0000-4000-8000-000000000004', '11111111-1111-4111-8111-111111111111',
+          '5000112548167', 'Semi-skimmed milk', '2099-01-01T00:00:00Z')
+  on conflict (owner_id, barcode) do update
+    set id = excluded.id, name = excluded.name, updated_at = excluded.updated_at
+$$, 'an override upsert merges on the barcode');
+
+select is(
+  (select id::text || ' ' || name from public.user_product_overrides
+   where barcode = '5000112548167'),
+  'aaaaaaaa-0000-4000-8000-000000000004 Semi-skimmed milk',
+  'the newer override for a barcode wins, under its own id');
+
+select lives_ok($$
+  insert into public.settings (id, owner_id, expiring_soon_days, updated_at)
+  values ('11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111',
+          5, '2099-01-01T00:00:00Z')
+  on conflict (id) do update
+    set expiring_soon_days = excluded.expiring_soon_days, updated_at = excluded.updated_at
+$$, 'a settings upsert keyed by the owner id works');
 
 -- Bob sees none of it -------------------------------------------------------
 

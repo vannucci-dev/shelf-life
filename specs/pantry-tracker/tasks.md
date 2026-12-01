@@ -63,7 +63,7 @@ Milestones:
   - Account deletion that cascades through every table and storage.
   - _Req: 7.1, 8.3_
 
-- [ ] **9. Sync engine**
+- [x] **9. Sync engine**
   - Push the outbox, then pull with `updated_at > cursor`. Last write wins per record, and soft deletes propagate.
   - Triggers: app start, window focus, coming back online, and a 60 s interval while active.
   - Tests: two simulated devices, an offline edit that syncs later, and a conflict where the newest write wins.

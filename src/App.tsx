@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { AuthContext } from './auth/authContext.ts';
-import type { AuthService } from './auth/authService.ts';
-import type { Repository } from './db';
+import { getAuthService, type AuthService } from './auth/authService.ts';
+import { getRepository, type Repository } from './db';
 import type { Location } from './domain';
 import { InventoryScreen } from './inventory/InventoryScreen.tsx';
 import { LOCATION_LABELS } from './inventory/locations.ts';
@@ -12,6 +12,9 @@ import { useOnlineStatus } from './pwa/useOnlineStatus.ts';
 import { ROUTE_PATHS, useRoute, type Route } from './routing.ts';
 import { SearchScreen } from './search/SearchScreen.tsx';
 import { SettingsScreen } from './settings/SettingsScreen.tsx';
+import { getSyncRemote, type SyncRemote } from './sync/remote.ts';
+import { SyncStatusContext } from './sync/syncStatus.ts';
+import { useSync } from './sync/useSync.ts';
 import { UseSoonScreen } from './use-soon/UseSoonScreen.tsx';
 
 const TABS: readonly LocationTab[] = (Object.keys(LOCATION_LABELS) as Location[]).map((id) => ({
@@ -31,81 +34,91 @@ interface Props {
   repository?: Repository;
   /** Defaults to the app-wide auth service. Tests pass a fake, or `null` for no backend. */
   auth?: AuthService | null;
+  /** Defaults to the app-wide Supabase remote. Tests pass a fake server, or `null` for no sync. */
+  sync?: SyncRemote | null;
 }
 
-export function App({ repository, auth }: Props) {
+export function App({ repository, auth, sync }: Props) {
   const online = useOnlineStatus();
   const [route, navigate] = useRoute();
   const [selected, setSelected] = useState<Location>('fridge');
+  const getRepo = useCallback(() => repository ?? getRepository(), [repository]);
+  const syncStatus = useSync(
+    getRepo,
+    auth === undefined ? getAuthService() : auth,
+    sync === undefined ? getSyncRemote() : sync,
+  );
 
   return (
     <RepositoryContext.Provider value={repository ?? null}>
       <AuthContext.Provider value={auth}>
-        <div className="app">
-          <header className="app-header">
-            <h1>Shelf Life</h1>
-            {!online && (
-              <span className="offline-badge" role="status">
-                Offline
-              </span>
-            )}
-          </header>
+        <SyncStatusContext.Provider value={syncStatus}>
+          <div className="app">
+            <header className="app-header">
+              <h1>Shelf Life</h1>
+              {!online && (
+                <span className="offline-badge" role="status">
+                  Offline
+                </span>
+              )}
+            </header>
 
-          <nav className="views" aria-label="Views">
-            {VIEWS.map((view) => (
-              <a
-                key={view.route}
-                href={ROUTE_PATHS[view.route]}
-                className="view-link"
-                aria-current={route === view.route ? 'page' : undefined}
-                onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                  e.preventDefault();
-                  navigate(view.route);
-                }}
-              >
-                {view.label}
-              </a>
-            ))}
-          </nav>
+            <nav className="views" aria-label="Views">
+              {VIEWS.map((view) => (
+                <a
+                  key={view.route}
+                  href={ROUTE_PATHS[view.route]}
+                  className="view-link"
+                  aria-current={route === view.route ? 'page' : undefined}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    navigate(view.route);
+                  }}
+                >
+                  {view.label}
+                </a>
+              ))}
+            </nav>
 
-          {route === 'settings' ? (
-            <main aria-labelledby="settings-heading">
-              <h2 id="settings-heading" className="view-heading">
-                Settings
-              </h2>
-              <SettingsScreen />
-            </main>
-          ) : route === 'search' ? (
-            <main aria-labelledby="search-heading">
-              <h2 id="search-heading" className="view-heading">
-                Search
-              </h2>
-              <SearchScreen />
-            </main>
-          ) : route === 'use-soon' ? (
-            <main aria-labelledby="use-soon-heading">
-              <h2 id="use-soon-heading" className="view-heading">
-                Use soon
-              </h2>
-              <UseSoonScreen />
-            </main>
-          ) : (
-            <>
-              <LocationTabs
-                tabs={TABS}
-                selected={selected}
-                onSelect={(id) => setSelected(id as Location)}
-              />
-
-              <main role="tabpanel" id={`panel-${selected}`} aria-labelledby={`tab-${selected}`}>
-                <InventoryScreen key={selected} location={selected} />
+            {route === 'settings' ? (
+              <main aria-labelledby="settings-heading">
+                <h2 id="settings-heading" className="view-heading">
+                  Settings
+                </h2>
+                <SettingsScreen />
               </main>
-            </>
-          )}
+            ) : route === 'search' ? (
+              <main aria-labelledby="search-heading">
+                <h2 id="search-heading" className="view-heading">
+                  Search
+                </h2>
+                <SearchScreen />
+              </main>
+            ) : route === 'use-soon' ? (
+              <main aria-labelledby="use-soon-heading">
+                <h2 id="use-soon-heading" className="view-heading">
+                  Use soon
+                </h2>
+                <UseSoonScreen />
+              </main>
+            ) : (
+              <>
+                <LocationTabs
+                  tabs={TABS}
+                  selected={selected}
+                  onSelect={(id) => setSelected(id as Location)}
+                />
 
-          <UpdatePrompt />
-        </div>
+                <main role="tabpanel" id={`panel-${selected}`} aria-labelledby={`tab-${selected}`}>
+                  <InventoryScreen key={selected} location={selected} />
+                </main>
+              </>
+            )}
+
+            <UpdatePrompt />
+          </div>
+        </SyncStatusContext.Provider>
       </AuthContext.Provider>
     </RepositoryContext.Provider>
   );

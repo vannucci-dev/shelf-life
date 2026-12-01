@@ -16,7 +16,8 @@ export function sortByExpiry(items: readonly Item[]): Item[] {
 
 /**
  * Active items, soonest expiry first, plus the expiring-soon setting.
- * Without a location it returns items from every location. Call `refresh` after a write.
+ * Without a location it returns items from every location. It updates by itself
+ * after any write; `refresh` forces a re-read.
  */
 export function useInventory(location?: Location) {
   const repo = useRepository();
@@ -24,19 +25,18 @@ export function useInventory(location?: Location) {
   const [soonDays, setSoonDays] = useState(DEFAULT_SETTINGS.expiring_soon_days);
   const [version, setVersion] = useState(0);
 
-  useEffect(() => {
-    let cancelled = false;
-    void Promise.all([repo.items.listActive(location), repo.settings.get()]).then(
-      ([rows, settings]) => {
-        if (cancelled) return;
-        setItems(sortByExpiry(rows));
-        setSoonDays(settings.expiring_soon_days);
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [repo, location, version]);
+  useEffect(
+    () =>
+      // Live, so changes pulled by sync (task 9) show up without a reload.
+      repo.watch(
+        () => Promise.all([repo.items.listActive(location), repo.settings.get()]),
+        ([rows, settings]) => {
+          setItems(sortByExpiry(rows));
+          setSoonDays(settings.expiring_soon_days);
+        },
+      ),
+    [repo, location, version],
+  );
 
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
   return { items, soonDays, refresh };
