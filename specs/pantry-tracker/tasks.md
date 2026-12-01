@@ -131,6 +131,8 @@ Milestones:
 - [ ] **20. Deploy**
   - Host the frontend (e.g. Vercel or Netlify) and deploy the Supabase functions from CI.
   - A production smoke test, plus a short "how to install on your phone" section in the README.
+  - Custom SMTP (e.g. Resend) for Supabase Auth, the email templates from `supabase/templates/`, and `VITE_AUTH_EMAIL_CODE=true`, so sign-in works in the iPhone home-screen app and isn't capped by the built-in sender's rate limit.
+  - Production site URL and redirect URL in Supabase Auth.
 
 ---
 

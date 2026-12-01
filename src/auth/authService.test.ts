@@ -30,7 +30,9 @@ describe('createSupabaseAuthService', () => {
 
   it('sends a magic link that returns to Settings', async () => {
     const { client, auth } = fakeClient();
-    const service = createSupabaseAuthService(client, () => 'https://app.test/settings');
+    const service = createSupabaseAuthService(client, {
+      redirectTo: () => 'https://app.test/settings',
+    });
     await service.sendSignInEmail(' me@example.com ');
     expect(auth.signInWithOtp).toHaveBeenCalledWith({
       email: 'me@example.com',

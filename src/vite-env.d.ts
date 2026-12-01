@@ -5,6 +5,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string;
   /** The project's publishable (or legacy anon) key. Safe to ship to browsers; RLS protects data. */
   readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string;
+  /** "true" once the hosted sign-in emails use supabase/templates, which include a 6-digit code. */
+  readonly VITE_AUTH_EMAIL_CODE?: string;
 }
 
 interface ImportMeta {

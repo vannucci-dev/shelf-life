@@ -84,8 +84,8 @@ export function AccountSection() {
       {state.status === 'signed_out' && step.name !== 'sent' && (
         <form className="account-form" onSubmit={sendEmail} noValidate>
           <p className="muted" id={ids.help}>
-            Sign in to keep your inventory in sync across your devices. We’ll email you a link and a
-            code; there’s no password.
+            Sign in to keep your inventory in sync across your devices. We’ll email you a sign-in
+            link; there’s no password.
           </p>
           <div className="field">
             <label htmlFor={ids.email}>Email</label>
@@ -107,7 +107,29 @@ export function AccountSection() {
         </form>
       )}
 
-      {state.status === 'signed_out' && step.name === 'sent' && (
+      {state.status === 'signed_out' && step.name === 'sent' && !auth?.emailHasCode && (
+        <div className="account-form">
+          <p>
+            We sent an email to <strong>{step.email}</strong>. Open the link in it on this device to
+            finish signing in. It can take a minute to arrive; check your spam folder too.
+          </p>
+          <div className="chip-row">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={busy}
+              onClick={() => {
+                setError('');
+                setStep({ name: 'idle' });
+              }}
+            >
+              Use a different email
+            </button>
+          </div>
+        </div>
+      )}
+
+      {state.status === 'signed_out' && step.name === 'sent' && auth?.emailHasCode && (
         <form className="account-form" onSubmit={verify} noValidate>
           <p>
             We sent an email to <strong>{step.email}</strong>. Tap the link in it, or type the

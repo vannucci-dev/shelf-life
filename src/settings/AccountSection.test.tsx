@@ -130,3 +130,21 @@ describe('Account settings', () => {
     expect(auth.deleteAccount).not.toHaveBeenCalled();
   });
 });
+
+describe('Account settings when sign-in emails have no code', () => {
+  it('asks the user to open the link and shows no code box', async () => {
+    const auth = fakeAuth(null, { emailHasCode: false });
+    openSettings(auth);
+
+    fireEvent.change(await screen.findByLabelText('Email'), {
+      target: { value: 'me@example.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }));
+
+    expect(await screen.findByText(/Open the link in it on this device/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Code from the email')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Use a different email' }));
+    expect(screen.getByLabelText('Email')).toBeInTheDocument();
+  });
+});
