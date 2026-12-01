@@ -14,8 +14,11 @@ export function sortByExpiry(items: readonly Item[]): Item[] {
   });
 }
 
-/** Active items in one location plus the expiring-soon setting. Call `refresh` after a write. */
-export function useInventory(location: Location) {
+/**
+ * Active items, soonest expiry first, plus the expiring-soon setting.
+ * Without a location it returns items from every location. Call `refresh` after a write.
+ */
+export function useInventory(location?: Location) {
   const repo = useRepository();
   const [items, setItems] = useState<Item[] | null>(null);
   const [soonDays, setSoonDays] = useState(DEFAULT_SETTINGS.expiring_soon_days);
