@@ -59,8 +59,7 @@ Migrations and edge functions deploy to the hosted project from GitHub Actions (
 Hosted project settings that live in the dashboard rather than in code:
 
 - **Authentication > URL Configuration**: the site URL and allowed redirect URLs (`http://localhost:5173/**` for development, plus the deployed URL after task 20).
-- **Authentication > Emails**: the *Magic link* and *Confirm signup* templates, copied from `supabase/templates/`. The code matters on iPhone: an app added to the home screen doesn't share Safari's storage, so tapping the link signs in Safari, not the app.
-- Supabase's built-in email sender is rate limited and meant for testing; set up custom SMTP before sharing the app.
+- **Authentication > Emails** (needs custom SMTP, e.g. Resend, under Authentication > SMTP Settings): the *Magic link* and *Confirm signup* templates, copied from `supabase/templates/`, so emails carry a 6-digit code as well as the link. Then build with `VITE_AUTH_EMAIL_CODE=true` and the app shows a box for the code. The code matters on iPhone: an app added to the home screen doesn't share Safari's storage, so tapping the link signs in Safari, not the app. Until then the app asks people to open the link, and the default email works everywhere except the home-screen app on iPhone. Supabase's built-in sender is also rate limited (a few emails an hour), so set up SMTP before deploying (task 20).
 
 ## Specs
 
