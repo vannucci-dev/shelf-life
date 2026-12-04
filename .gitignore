@@ -9,4 +9,5 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 !.env.example
+!.env.production
 eval/results/
