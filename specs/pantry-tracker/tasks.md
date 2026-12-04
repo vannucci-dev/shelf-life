@@ -76,7 +76,7 @@ Milestones:
   - Continuous scanning into a batch tray, with a haptic or beep on each detection.
   - _Req: 9.6_
 
-- [ ] **11. Barcode lookup**
+- [x] **11. Barcode lookup**
   - Edge function `GET /barcode/:code`. It checks the `products` cache, then calls Open Food Facts with a generic User-Agent and caches the result.
   - The client looks codes up in this order: Dexie, then the user's override, then the server.
   - When a code matches an existing item, offer "+1 quantity" or "new entry with its own date".

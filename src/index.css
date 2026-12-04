@@ -720,3 +720,76 @@ main {
   white-space: nowrap;
   border: 0;
 }
+
+/* Review scanned items (task 11) */
+.review {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.review-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.review-card {
+  display: grid;
+  gap: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+}
+
+.review-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.review-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.review-source {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.review-soon {
+  align-self: center;
+  font-size: 0.85rem;
+}
+
+.review-choice {
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.review-choice legend {
+  padding: 0 0.25rem;
+  font-size: 0.9rem;
+}
+
+.chip:disabled,
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.review-actions {
+  position: sticky;
+  bottom: 0;
+  padding: 0.5rem 0;
+  background: var(--bg);
+}

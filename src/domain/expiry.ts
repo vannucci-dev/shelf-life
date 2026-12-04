@@ -26,6 +26,19 @@ export function findRule(
 }
 
 /**
+ * Where a category usually lives: the location of its first rule, e.g. tinned
+ * food in the pantry and milk in the fridge. Used to pre-fill scanned items.
+ */
+export function defaultLocationFor(
+  rules: readonly ShelfLifeRule[],
+  category: string | undefined,
+): Location | undefined {
+  if (!category) return undefined;
+  const key = normaliseCategory(category);
+  return rules.find((r) => r.category === key)?.location;
+}
+
+/**
  * Default expiry for an item with no printed date (Req 4.1): `from` plus the
  * rule's unopened shelf life. Callers set `expiry_kind = 'estimated'` with it.
  */
