@@ -9,6 +9,9 @@ import { InventoryScreen } from './inventory/InventoryScreen.tsx';
 import { LOCATION_LABELS } from './inventory/locations.ts';
 import { RepositoryContext } from './inventory/repositoryContext.ts';
 import { LocationTabs, type LocationTab } from './LocationTabs.tsx';
+import { PushContext, type Push } from './push/pushContext.ts';
+import { PushPrompt } from './push/PushPrompt.tsx';
+import { usePushRefresh } from './push/usePushRefresh.ts';
 import { UpdatePrompt } from './pwa/UpdatePrompt.tsx';
 import { useOnlineStatus } from './pwa/useOnlineStatus.ts';
 import { ROUTE_PATHS, useRoute, type Route } from './routing.ts';
@@ -58,9 +61,11 @@ interface Props {
   extract?: ExtractRemote | null;
   /** Defaults to the app-wide photo store. Tests pass a fake, or `null` for no backend. */
   photos?: PhotoStore | null;
+  /** Defaults to the browser and the app-wide push remote. Tests pass fakes. */
+  push?: Push;
 }
 
-export function App({ repository, auth, sync, barcode, extract, photos }: Props) {
+export function App({ repository, auth, sync, barcode, extract, photos, push }: Props) {
   const online = useOnlineStatus();
   const [route, navigate] = useRoute();
   const [selected, setSelected] = useState<Location>('fridge');
@@ -71,144 +76,152 @@ export function App({ repository, auth, sync, barcode, extract, photos }: Props)
     auth === undefined ? getAuthService() : auth,
     sync === undefined ? getSyncRemote() : sync,
   );
+  usePushRefresh(auth === undefined ? getAuthService() : auth, push);
 
   return (
     <RepositoryContext.Provider value={repository ?? null}>
       <AuthContext.Provider value={auth}>
         <SyncStatusContext.Provider value={syncStatus}>
-          <div className="app">
-            <header className="app-header">
-              <h1>Shelf Life</h1>
-              <div className="app-header-actions">
-                {!online && (
-                  <span className="offline-badge" role="status">
-                    Offline
-                  </span>
-                )}
-                <a
-                  href={ROUTE_PATHS.photo}
-                  className="scan-link"
-                  aria-current={route === 'photo' ? 'page' : undefined}
-                  onClick={(e) => {
-                    if (isModifiedClick(e)) return;
-                    e.preventDefault();
-                    navigate('photo');
-                  }}
-                >
-                  Photo
-                </a>
-                <a
-                  href={ROUTE_PATHS.scan}
-                  className="scan-link"
-                  aria-current={route === 'scan' || route === 'scan-review' ? 'page' : undefined}
-                  onClick={(e) => {
-                    if (isModifiedClick(e)) return;
-                    e.preventDefault();
-                    // Audio may only start from a tap, so unlock the scan beep here.
-                    primeScanFeedback();
-                    navigate('scan');
-                  }}
-                >
-                  Scan
-                </a>
-              </div>
-            </header>
+          <PushContext.Provider value={push}>
+            <div className="app">
+              <header className="app-header">
+                <h1>Shelf Life</h1>
+                <div className="app-header-actions">
+                  {!online && (
+                    <span className="offline-badge" role="status">
+                      Offline
+                    </span>
+                  )}
+                  <a
+                    href={ROUTE_PATHS.photo}
+                    className="scan-link"
+                    aria-current={route === 'photo' ? 'page' : undefined}
+                    onClick={(e) => {
+                      if (isModifiedClick(e)) return;
+                      e.preventDefault();
+                      navigate('photo');
+                    }}
+                  >
+                    Photo
+                  </a>
+                  <a
+                    href={ROUTE_PATHS.scan}
+                    className="scan-link"
+                    aria-current={route === 'scan' || route === 'scan-review' ? 'page' : undefined}
+                    onClick={(e) => {
+                      if (isModifiedClick(e)) return;
+                      e.preventDefault();
+                      // Audio may only start from a tap, so unlock the scan beep here.
+                      primeScanFeedback();
+                      navigate('scan');
+                    }}
+                  >
+                    Scan
+                  </a>
+                </div>
+              </header>
 
-            <nav className="views" aria-label="Views">
-              {VIEWS.map((view) => (
-                <a
-                  key={view.route}
-                  href={ROUTE_PATHS[view.route]}
-                  className="view-link"
-                  aria-current={route === view.route ? 'page' : undefined}
-                  onClick={(e) => {
-                    if (isModifiedClick(e)) return;
-                    e.preventDefault();
-                    navigate(view.route);
-                  }}
-                >
-                  {view.label}
-                </a>
-              ))}
-            </nav>
+              <nav className="views" aria-label="Views">
+                {VIEWS.map((view) => (
+                  <a
+                    key={view.route}
+                    href={ROUTE_PATHS[view.route]}
+                    className="view-link"
+                    aria-current={route === view.route ? 'page' : undefined}
+                    onClick={(e) => {
+                      if (isModifiedClick(e)) return;
+                      e.preventDefault();
+                      navigate(view.route);
+                    }}
+                  >
+                    {view.label}
+                  </a>
+                ))}
+              </nav>
 
-            {route === 'photo' ? (
-              <main aria-labelledby="photo-heading">
-                <h2 id="photo-heading" className="view-heading">
-                  Add from a photo
-                </h2>
-                <PhotoScreen
-                  remote={extractRemote}
-                  store={photos === undefined ? getPhotoStore() : photos}
-                  onCancel={() => navigate('inventory')}
-                  onDone={(location) => {
-                    if (location) setSelected(location);
-                    navigate('inventory');
-                  }}
-                />
-              </main>
-            ) : route === 'scan' ? (
-              <main aria-labelledby="scan-heading">
-                <h2 id="scan-heading" className="view-heading">
-                  Scan barcodes
-                </h2>
-                <ScannerScreen
-                  onDone={() => navigate('inventory')}
-                  onReview={() => navigate('scan-review')}
-                />
-              </main>
-            ) : route === 'scan-review' ? (
-              <main aria-labelledby="review-heading">
-                <h2 id="review-heading" className="view-heading">
-                  Review scanned items
-                </h2>
-                <ReviewScreen
-                  remote={barcode === undefined ? getBarcodeRemote() : barcode}
-                  extract={extractRemote}
-                  onBack={() => navigate('scan')}
-                  onDone={(location) => {
-                    if (location) setSelected(location);
-                    navigate('inventory');
-                  }}
-                />
-              </main>
-            ) : route === 'settings' ? (
-              <main aria-labelledby="settings-heading">
-                <h2 id="settings-heading" className="view-heading">
-                  Settings
-                </h2>
-                <SettingsScreen />
-              </main>
-            ) : route === 'search' ? (
-              <main aria-labelledby="search-heading">
-                <h2 id="search-heading" className="view-heading">
-                  Search
-                </h2>
-                <SearchScreen />
-              </main>
-            ) : route === 'use-soon' ? (
-              <main aria-labelledby="use-soon-heading">
-                <h2 id="use-soon-heading" className="view-heading">
-                  Use soon
-                </h2>
-                <UseSoonScreen />
-              </main>
-            ) : (
-              <>
-                <LocationTabs
-                  tabs={TABS}
-                  selected={selected}
-                  onSelect={(id) => setSelected(id as Location)}
-                />
-
-                <main role="tabpanel" id={`panel-${selected}`} aria-labelledby={`tab-${selected}`}>
-                  <InventoryScreen key={selected} location={selected} />
+              {route === 'photo' ? (
+                <main aria-labelledby="photo-heading">
+                  <h2 id="photo-heading" className="view-heading">
+                    Add from a photo
+                  </h2>
+                  <PhotoScreen
+                    remote={extractRemote}
+                    store={photos === undefined ? getPhotoStore() : photos}
+                    onCancel={() => navigate('inventory')}
+                    onDone={(location) => {
+                      if (location) setSelected(location);
+                      navigate('inventory');
+                    }}
+                  />
                 </main>
-              </>
-            )}
+              ) : route === 'scan' ? (
+                <main aria-labelledby="scan-heading">
+                  <h2 id="scan-heading" className="view-heading">
+                    Scan barcodes
+                  </h2>
+                  <ScannerScreen
+                    onDone={() => navigate('inventory')}
+                    onReview={() => navigate('scan-review')}
+                  />
+                </main>
+              ) : route === 'scan-review' ? (
+                <main aria-labelledby="review-heading">
+                  <h2 id="review-heading" className="view-heading">
+                    Review scanned items
+                  </h2>
+                  <ReviewScreen
+                    remote={barcode === undefined ? getBarcodeRemote() : barcode}
+                    extract={extractRemote}
+                    onBack={() => navigate('scan')}
+                    onDone={(location) => {
+                      if (location) setSelected(location);
+                      navigate('inventory');
+                    }}
+                  />
+                </main>
+              ) : route === 'settings' ? (
+                <main aria-labelledby="settings-heading">
+                  <h2 id="settings-heading" className="view-heading">
+                    Settings
+                  </h2>
+                  <SettingsScreen />
+                </main>
+              ) : route === 'search' ? (
+                <main aria-labelledby="search-heading">
+                  <h2 id="search-heading" className="view-heading">
+                    Search
+                  </h2>
+                  <SearchScreen />
+                </main>
+              ) : route === 'use-soon' ? (
+                <main aria-labelledby="use-soon-heading">
+                  <h2 id="use-soon-heading" className="view-heading">
+                    Use soon
+                  </h2>
+                  <UseSoonScreen />
+                </main>
+              ) : (
+                <>
+                  <PushPrompt />
+                  <LocationTabs
+                    tabs={TABS}
+                    selected={selected}
+                    onSelect={(id) => setSelected(id as Location)}
+                  />
 
-            <UpdatePrompt />
-          </div>
+                  <main
+                    role="tabpanel"
+                    id={`panel-${selected}`}
+                    aria-labelledby={`tab-${selected}`}
+                  >
+                    <InventoryScreen key={selected} location={selected} />
+                  </main>
+                </>
+              )}
+
+              <UpdatePrompt />
+            </div>
+          </PushContext.Provider>
         </SyncStatusContext.Provider>
       </AuthContext.Provider>
     </RepositoryContext.Provider>
