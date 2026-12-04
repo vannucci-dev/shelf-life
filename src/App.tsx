@@ -1,6 +1,8 @@
 import { useCallback, useState, type MouseEvent } from 'react';
 import { AuthContext } from './auth/authContext.ts';
 import { getAuthService, type AuthService } from './auth/authService.ts';
+import { ReviewScreen } from './barcode/ReviewScreen.tsx';
+import { getBarcodeRemote, type BarcodeRemote } from './barcode/remote.ts';
 import { getRepository, type Repository } from './db';
 import type { Location } from './domain';
 import { InventoryScreen } from './inventory/InventoryScreen.tsx';
@@ -43,9 +45,11 @@ interface Props {
   auth?: AuthService | null;
   /** Defaults to the app-wide Supabase remote. Tests pass a fake server, or `null` for no sync. */
   sync?: SyncRemote | null;
+  /** Defaults to the app-wide barcode lookup. Tests pass a fake, or `null` for no backend. */
+  barcode?: BarcodeRemote | null;
 }
 
-export function App({ repository, auth, sync }: Props) {
+export function App({ repository, auth, sync, barcode }: Props) {
   const online = useOnlineStatus();
   const [route, navigate] = useRoute();
   const [selected, setSelected] = useState<Location>('fridge');
@@ -72,7 +76,7 @@ export function App({ repository, auth, sync }: Props) {
                 <a
                   href={ROUTE_PATHS.scan}
                   className="scan-link"
-                  aria-current={route === 'scan' ? 'page' : undefined}
+                  aria-current={route === 'scan' || route === 'scan-review' ? 'page' : undefined}
                   onClick={(e) => {
                     if (isModifiedClick(e)) return;
                     e.preventDefault();
@@ -109,7 +113,24 @@ export function App({ repository, auth, sync }: Props) {
                 <h2 id="scan-heading" className="view-heading">
                   Scan barcodes
                 </h2>
-                <ScannerScreen onDone={() => navigate('inventory')} />
+                <ScannerScreen
+                  onDone={() => navigate('inventory')}
+                  onReview={() => navigate('scan-review')}
+                />
+              </main>
+            ) : route === 'scan-review' ? (
+              <main aria-labelledby="review-heading">
+                <h2 id="review-heading" className="view-heading">
+                  Review scanned items
+                </h2>
+                <ReviewScreen
+                  remote={barcode === undefined ? getBarcodeRemote() : barcode}
+                  onBack={() => navigate('scan')}
+                  onDone={(location) => {
+                    if (location) setSelected(location);
+                    navigate('inventory');
+                  }}
+                />
               </main>
             ) : route === 'settings' ? (
               <main aria-labelledby="settings-heading">

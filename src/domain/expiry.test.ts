@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveExpiry, estimateExpiry, expiryStatus, findRule, resolveExpiry } from './expiry';
+import {
+  defaultLocationFor,
+  effectiveExpiry,
+  estimateExpiry,
+  expiryStatus,
+  findRule,
+  resolveExpiry,
+} from './expiry';
 import type { ShelfLifeRule } from './types';
 
 const rules: ShelfLifeRule[] = [
@@ -16,6 +23,15 @@ describe('findRule', () => {
   it('does not fall back to another location', () => {
     expect(findRule(rules, 'bread', 'pantry')).toBeUndefined();
     expect(findRule(rules, undefined, 'fridge')).toBeUndefined();
+  });
+});
+
+describe('defaultLocationFor', () => {
+  it('uses the location of the category’s first rule', () => {
+    expect(defaultLocationFor(rules, 'Bread')).toBe('freezer');
+    expect(defaultLocationFor(rules, 'milk')).toBe('fridge');
+    expect(defaultLocationFor(rules, 'caviar')).toBeUndefined();
+    expect(defaultLocationFor(rules, undefined)).toBeUndefined();
   });
 });
 

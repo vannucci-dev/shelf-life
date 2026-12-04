@@ -204,6 +204,17 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
         .sort((a, b) => a.created_at.localeCompare(b.created_at));
     },
 
+    /**
+     * Every non-deleted item scanned from this barcode, active or finished, newest
+     * first (Req 9.4, 9.5). Barcode items store the barcode as `product_id`.
+     */
+    async listByProduct(productId: string): Promise<Item[]> {
+      const rows = await db.items.where('product_id').equals(productId).toArray();
+      return rows
+        .filter((i) => i.owner_id === ownerId && !i.deleted_at)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    },
+
     /** Every non-deleted item, including used and thrown away ones, oldest first. For export (Req 7.4). */
     async listAll(): Promise<Item[]> {
       const rows = await db.items.where('owner_id').equals(ownerId).toArray();

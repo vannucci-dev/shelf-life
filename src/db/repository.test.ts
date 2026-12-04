@@ -244,6 +244,37 @@ describe('items.listActive', () => {
   });
 });
 
+describe('items.listByProduct', () => {
+  it('lists the owner’s items for a barcode, finished ones too, newest first', async () => {
+    const old = await repo.items.create({
+      name: 'Beans',
+      location: 'pantry',
+      product_id: '123456',
+    });
+    await repo.items.finish(old.id, 'consumed');
+    clock = '2026-12-01T11:00:00.000Z';
+    const fresh = await repo.items.create({
+      name: 'Beans',
+      location: 'pantry',
+      product_id: '123456',
+    });
+    const gone = await repo.items.create({
+      name: 'Beans',
+      location: 'pantry',
+      product_id: '123456',
+    });
+    await repo.items.remove(gone.id);
+    await repo.items.create({ name: 'Soup', location: 'pantry', product_id: '654321' });
+    await makeRepo('someone-else').items.create({
+      name: 'X',
+      location: 'pantry',
+      product_id: '123456',
+    });
+
+    expect((await repo.items.listByProduct('123456')).map((i) => i.id)).toEqual([fresh.id, old.id]);
+  });
+});
+
 describe('settings', () => {
   it('returns defaults before anything is saved, without writing', async () => {
     expect(await repo.settings.get()).toEqual({
