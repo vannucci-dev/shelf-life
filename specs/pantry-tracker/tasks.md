@@ -83,7 +83,7 @@ Milestones:
   - When a code isn't found, offer a photo of the front label or manual entry, and save the answer as an override.
   - _Req: 9.1–9.5 · ADR-0004_
 
-- [ ] **12. Photo extraction endpoint**
+- [x] **12. Photo extraction endpoint**
   - Edge function `POST /extract`, which calls Claude vision. The model ID is set as a config value and the API key is stored as a secret.
   - The prompt returns strict JSON (design §4.1). There is also a date-only mode for the barcode flow.
   - Server-side zod validation, a 10 s timeout and a per-user rate limit.
