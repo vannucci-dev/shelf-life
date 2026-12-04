@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "@anthropic-ai/sdk": "npm:@anthropic-ai/sdk@1.14.0",
+    "zod": "npm:zod@4.6.7"
+  }
+}
