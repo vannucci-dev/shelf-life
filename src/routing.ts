@@ -5,7 +5,8 @@ import { useCallback, useSyncExternalStore } from 'react';
  * can deep-link to `/use-soon` (Req 5.3, design §4.4). The service worker's
  * navigate fallback serves the app shell for both.
  */
-export type Route = 'inventory' | 'use-soon' | 'search' | 'settings' | 'scan' | 'scan-review';
+export type Route =
+  'inventory' | 'use-soon' | 'search' | 'settings' | 'scan' | 'scan-review' | 'photo';
 
 export const ROUTE_PATHS: Readonly<Record<Route, string>> = {
   inventory: '/',
@@ -14,6 +15,7 @@ export const ROUTE_PATHS: Readonly<Record<Route, string>> = {
   settings: '/settings',
   scan: '/scan',
   'scan-review': '/scan/review',
+  photo: '/photo',
 };
 
 /** Unknown paths show the inventory rather than a dead end. */

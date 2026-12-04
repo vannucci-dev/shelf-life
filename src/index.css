@@ -793,3 +793,58 @@ main {
   padding: 0.5rem 0;
   background: var(--bg);
 }
+
+/* Add from a photo (task 13) */
+.photo {
+  display: grid;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+}
+
+.photo-actions {
+  justify-content: flex-start;
+}
+
+.photo-preview {
+  display: block;
+  width: 100%;
+  max-height: 40vh;
+  object-fit: contain;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+
+.photo-failure {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: var(--soon-bg);
+  color: var(--soon-text);
+}
+
+.photo-failure p {
+  margin: 0;
+}
+
+/* A field the model read with low confidence (Req 2.3). */
+.field.flagged input,
+.field.flagged select {
+  border-color: var(--soon-text);
+  box-shadow: 0 0 0 2px var(--soon-bg);
+}
+
+.flag-hint {
+  color: var(--soon-text);
+  font-size: 0.85rem;
+}
+
+.item-photo {
+  display: block;
+  width: 100%;
+  max-width: 200px;
+  border-radius: 0.6rem;
+  border: 1px solid var(--border);
+}

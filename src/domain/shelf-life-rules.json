@@ -239,6 +239,16 @@
       "days_after_opening": 2
     },
     {
+      "category": "stock",
+      "location": "pantry",
+      "days_unopened": 365
+    },
+    {
+      "category": "stock",
+      "location": "fridge",
+      "days_after_opening": 4
+    },
+    {
       "category": "rice",
       "location": "pantry",
       "days_unopened": 730

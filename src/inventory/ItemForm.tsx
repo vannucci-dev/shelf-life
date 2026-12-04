@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { LOCATIONS, type ExpiryKind, type Item, type Location } from '../domain';
+import { ItemPhoto } from '../photo/ItemPhoto';
 import { LOCATION_LABELS } from './locations';
 
 /** The values the form produces. Empty optional fields are `null`, so an edit clears them. */
@@ -80,6 +81,7 @@ export function ItemForm({ item, defaultLocation, submitLabel, onSubmit, onCance
 
   return (
     <form className="item-form" onSubmit={(e) => void submit(e)} noValidate>
+      {item?.thumbnail_path && <ItemPhoto path={item.thumbnail_path} />}
       <label className="field">
         <span>Name</span>
         <input

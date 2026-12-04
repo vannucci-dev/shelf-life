@@ -80,7 +80,7 @@ describe('Review scanned items', () => {
 
     const mystery = await card(MYSTERY);
     await within(mystery).findByText(/Not in Open Food Facts/);
-    expect(within(mystery).getByRole('button', { name: 'Photo of front label' })).toBeDisabled();
+    expect(within(mystery).queryByRole('button', { name: 'Photo of front label' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 item' }));
     expect(await within(mystery).findByText('Give it a name.')).toBeInTheDocument();

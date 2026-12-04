@@ -39,6 +39,7 @@ export const CATEGORIES = [
   'condiments',
   'pickles',
   'tinned_food',
+  'stock',
   'rice',
   'pasta',
   'flour',

@@ -12,6 +12,13 @@ import { LocationTabs, type LocationTab } from './LocationTabs.tsx';
 import { UpdatePrompt } from './pwa/UpdatePrompt.tsx';
 import { useOnlineStatus } from './pwa/useOnlineStatus.ts';
 import { ROUTE_PATHS, useRoute, type Route } from './routing.ts';
+import { PhotoScreen } from './photo/PhotoScreen.tsx';
+import {
+  getExtractRemote,
+  getPhotoStore,
+  type ExtractRemote,
+  type PhotoStore,
+} from './photo/remote.ts';
 import { primeScanFeedback } from './scanner/feedback.ts';
 import { ScannerScreen } from './scanner/ScannerScreen.tsx';
 import { SearchScreen } from './search/SearchScreen.tsx';
@@ -47,12 +54,17 @@ interface Props {
   sync?: SyncRemote | null;
   /** Defaults to the app-wide barcode lookup. Tests pass a fake, or `null` for no backend. */
   barcode?: BarcodeRemote | null;
+  /** Defaults to the app-wide photo extraction. Tests pass a fake, or `null` for no backend. */
+  extract?: ExtractRemote | null;
+  /** Defaults to the app-wide photo store. Tests pass a fake, or `null` for no backend. */
+  photos?: PhotoStore | null;
 }
 
-export function App({ repository, auth, sync, barcode }: Props) {
+export function App({ repository, auth, sync, barcode, extract, photos }: Props) {
   const online = useOnlineStatus();
   const [route, navigate] = useRoute();
   const [selected, setSelected] = useState<Location>('fridge');
+  const extractRemote = extract === undefined ? getExtractRemote() : extract;
   const getRepo = useCallback(() => repository ?? getRepository(), [repository]);
   const syncStatus = useSync(
     getRepo,
@@ -73,6 +85,18 @@ export function App({ repository, auth, sync, barcode }: Props) {
                     Offline
                   </span>
                 )}
+                <a
+                  href={ROUTE_PATHS.photo}
+                  className="scan-link"
+                  aria-current={route === 'photo' ? 'page' : undefined}
+                  onClick={(e) => {
+                    if (isModifiedClick(e)) return;
+                    e.preventDefault();
+                    navigate('photo');
+                  }}
+                >
+                  Photo
+                </a>
                 <a
                   href={ROUTE_PATHS.scan}
                   className="scan-link"
@@ -108,7 +132,22 @@ export function App({ repository, auth, sync, barcode }: Props) {
               ))}
             </nav>
 
-            {route === 'scan' ? (
+            {route === 'photo' ? (
+              <main aria-labelledby="photo-heading">
+                <h2 id="photo-heading" className="view-heading">
+                  Add from a photo
+                </h2>
+                <PhotoScreen
+                  remote={extractRemote}
+                  store={photos === undefined ? getPhotoStore() : photos}
+                  onCancel={() => navigate('inventory')}
+                  onDone={(location) => {
+                    if (location) setSelected(location);
+                    navigate('inventory');
+                  }}
+                />
+              </main>
+            ) : route === 'scan' ? (
               <main aria-labelledby="scan-heading">
                 <h2 id="scan-heading" className="view-heading">
                   Scan barcodes
@@ -125,6 +164,7 @@ export function App({ repository, auth, sync, barcode }: Props) {
                 </h2>
                 <ReviewScreen
                   remote={barcode === undefined ? getBarcodeRemote() : barcode}
+                  extract={extractRemote}
                   onBack={() => navigate('scan')}
                   onDone={(location) => {
                     if (location) setSelected(location);

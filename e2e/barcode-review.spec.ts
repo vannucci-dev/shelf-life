@@ -14,7 +14,8 @@ test('an unknown barcode is typed in once, then recognised and restocked', async
 
   let card = await scanAndReview();
   await expect(card.getByText(/Barcode lookup isn’t set up here/)).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Photo of front label' })).toBeDisabled();
+  // No backend, so no photo reading either.
+  await expect(card.getByRole('button', { name: 'Photo of front label' })).toHaveCount(0);
   await card.getByLabel('Name').fill('Farm shop eggs');
   await card.getByLabel('Location').selectOption('fridge');
   await card.getByLabel('Quantity').fill('6');

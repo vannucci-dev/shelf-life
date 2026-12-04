@@ -108,6 +108,8 @@ const CATEGORY_KEYWORDS: readonly [string, string][] = [
   ['tomato-sauces', 'pasta_sauce'],
   ['mayonnaises', 'mayonnaise'],
   ['pickles', 'pickles'],
+  ['stocks', 'stock'],
+  ['broths', 'stock'],
   ['condiments', 'condiments'],
   ['sauces', 'condiments'],
   ['rices', 'rice'],
