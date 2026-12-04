@@ -128,7 +128,7 @@ Milestones:
   - Labels, contrast, focus order and dynamic type.
   - Lighthouse PWA and performance scores of at least 90, and a lazy-loaded scanner and capture code.
 
-- [ ] **20. Deploy**
+- [ ] **20. Deploy** (hosting on Vercel, auth URLs, Resend SMTP and code emails done early; smoke test left)
   - Host the frontend (e.g. Vercel or Netlify) and deploy the Supabase functions from CI.
   - A production smoke test, plus a short "how to install on your phone" section in the README.
   - Custom SMTP (e.g. Resend) for Supabase Auth, the email templates from `supabase/templates/`, and `VITE_AUTH_EMAIL_CODE=true`, so sign-in works in the iPhone home-screen app and isn't capped by the built-in sender's rate limit.
