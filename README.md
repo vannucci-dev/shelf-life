@@ -38,7 +38,7 @@ npm run preview      # serve dist/ at http://localhost:4173
 npm run e2e          # Playwright, desktop and mobile viewports, against the production build
 ```
 
-The service worker only exists in the production build, so test installing and offline mode with `npm run build && npm run preview`. Browsers only allow installing over HTTPS or on localhost, so trying it on a phone before the app is deployed (task 20) needs an HTTPS tunnel to the preview server.
+The service worker only exists in the production build, so test installing and offline mode with `npm run build && npm run preview`. Browsers only allow installing over HTTPS or on localhost; to try installing on a phone, use the hosted app (see Hosting).
 
 The barcode scanner needs the camera, which browsers only allow over HTTPS or on localhost. On a laptop `npm run dev` is enough. On a phone on the same Wi-Fi, run `npm run dev:phone` and open the `Network:` address it prints; the certificate is self-signed, so accept the warning once.
 
@@ -64,8 +64,21 @@ The `extract` function needs an `ANTHROPIC_API_KEY` secret in the hosted project
 
 Hosted project settings that live in the dashboard rather than in code:
 
-- **Authentication > URL Configuration**: the site URL and allowed redirect URLs (`http://localhost:5173/**` for development, plus the deployed URL after task 20).
+- **Authentication > URL Configuration**: the site URL and allowed redirect URLs. Set from code by [`supabase-auth-urls.yml`](.github/workflows/supabase-auth-urls.yml), which points the site URL at the hosted app and adds it to the allow-list next to the existing entries.
 - **Authentication > Emails** (needs custom SMTP, e.g. Resend, under Authentication > SMTP Settings): the *Magic link* and *Confirm signup* templates, copied from `supabase/templates/`, so emails carry a 6-digit code as well as the link. Then build with `VITE_AUTH_EMAIL_CODE=true` and the app shows a box for the code. The code matters on iPhone: an app added to the home screen doesn't share Safari's storage, so tapping the link signs in Safari, not the app. Until then the app asks people to open the link, and the default email works everywhere except the home-screen app on iPhone. Supabase's built-in sender is also rate limited (a few emails an hour), so set up SMTP before deploying (task 20).
+
+## Hosting (Vercel)
+
+The app is hosted on Vercel, which builds every push to `main` (production) and every pull request (a preview URL). Build settings, single-page-app routing and service-worker cache headers are in [`vercel.json`](vercel.json). The Vercel project needs two environment variables, the same as `.env.local`: `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. They are public values that end up in the browser bundle; nothing secret goes in Vercel.
+
+If the production domain changes, update `PRODUCTION_URL` in [`supabase-auth-urls.yml`](.github/workflows/supabase-auth-urls.yml); merging that updates Supabase Auth. Sign-in links only work on the production domain, not on preview URLs.
+
+### Install on your phone
+
+- **iPhone**: open the production URL in Safari, tap Share, then *Add to Home Screen*.
+- **Android**: open it in Chrome and tap *Install app* (or the menu > *Add to Home screen*).
+
+On iPhone the home-screen app doesn't share Safari's storage, so a magic link opened from Mail signs in Safari, not the installed app. Until the 6-digit code email is set up (custom SMTP, task 20), test sign-in and sync in Safari itself.
 
 ## Specs
 
