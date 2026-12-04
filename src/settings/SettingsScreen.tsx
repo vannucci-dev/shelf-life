@@ -150,8 +150,8 @@ export function SettingsScreen() {
         </label>
         <p id={ids.photosHelp} className="muted">
           {settings.keep_photos
-            ? 'Full-size photos are kept with the item after its details are read.'
-            : 'Off: a photo is used only to read the item’s details, then deleted. A small thumbnail may be kept.'}
+            ? 'Photos are kept with their items after the details are read, at the size sent for reading.'
+            : 'Off: a photo is used only to read the item’s details, then discarded. You can still keep a small thumbnail.'}
         </p>
       </section>
 

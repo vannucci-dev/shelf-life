@@ -11,6 +11,10 @@ import {
 import { useRepository } from '../inventory/repositoryContext';
 import { LOCATION_LABELS } from '../inventory/locations';
 import { useOnlineStatus } from '../pwa/useOnlineStatus';
+import { PhotoButtons } from '../photo/PhotoButtons';
+import { LOW_CONFIDENCE, applyReadDate } from '../photo/photoDraft';
+import { READ_FAILURE_MESSAGES, readDate, readLabel } from '../photo/readPhoto';
+import type { ExtractRemote } from '../photo/remote';
 import { batchTray, useBatchTray } from '../scanner/batchTray';
 import { lookupProduct, type LookupResult } from './lookup';
 import type { BarcodeRemote } from './remote';
@@ -69,11 +73,15 @@ interface Entry {
   matches: Item[];
   initial: Draft | null;
   draft: Draft | null;
+  /** A photo being read for this code, and what came of the last one (Req 9.2, 9.3). */
+  photo?: { busy: 'date' | 'label' | null; message?: string; warn?: boolean };
 }
 
 interface Props {
   /** `null` when this build has no backend. */
   remote: BarcodeRemote | null;
+  /** Photo extraction for "Photo of date" and "Photo of front label"; `null` without a backend. */
+  extract?: ExtractRemote | null;
   /** Called after the batch is saved, with the location of the first item. */
   onDone: (location: Location | undefined) => void;
   /** Back to the scanner, keeping the batch. */
@@ -85,7 +93,13 @@ interface Props {
  * Turns the scanned batch into drafts to confirm together (Req 9.1–9.6,
  * design §4.2). Each code is looked up on the device first, then on our server.
  */
-export function ReviewScreen({ remote, onDone, onBack, rules = SHELF_LIFE_RULES }: Props) {
+export function ReviewScreen({
+  remote,
+  extract = null,
+  onDone,
+  onBack,
+  rules = SHELF_LIFE_RULES,
+}: Props) {
   const repo = useRepository();
   const online = useOnlineStatus();
   const tray = useBatchTray();
@@ -173,6 +187,65 @@ export function ReviewScreen({ remote, onDone, onBack, rules = SHELF_LIFE_RULES 
     });
   }
 
+  function setPhoto(code: string, photo: Entry['photo']) {
+    setEntries((list) => list.map((e) => (e.code === code ? { ...e, photo } : e)));
+  }
+
+  async function photoOfDate(code: string, file: File) {
+    setPhoto(code, { busy: 'date' });
+    const result = await readDate(extract, file);
+    if (result.status !== 'ok') {
+      setPhoto(code, { busy: null, message: READ_FAILURE_MESSAGES[result.failure], warn: true });
+      return;
+    }
+    const read = applyReadDate(result.date);
+    if (!read) {
+      setPhoto(code, {
+        busy: null,
+        message: 'No expiry date found in that photo. Try a closer shot, or use an estimate.',
+        warn: true,
+      });
+      return;
+    }
+    edit(code, { expiry_date: read.expiry_date, expiry_kind: read.expiry_kind });
+    setPhoto(code, {
+      busy: null,
+      message: read.low
+        ? 'Not sure about this date. Please check it.'
+        : `Read “${result.date.expiry_text ?? read.expiry_date}”.`,
+      warn: read.low,
+    });
+  }
+
+  async function photoOfLabel(code: string, file: File) {
+    setPhoto(code, { busy: 'label' });
+    const result = await readLabel(extract, file);
+    if (result.status !== 'ok') {
+      setPhoto(code, { busy: null, message: READ_FAILURE_MESSAGES[result.failure], warn: true });
+      return;
+    }
+    const item = result.item;
+    const patch: Partial<Draft> = { name: item.name, location: item.suggested_location };
+    if (item.category && categories.includes(item.category)) patch.category = item.category;
+    if (item.quantity !== null) {
+      patch.quantity = String(item.quantity);
+      patch.unit = item.unit ?? '';
+    }
+    if (item.expiry_date && item.expiry_kind !== 'none') {
+      patch.expiry_date = item.expiry_date;
+      patch.expiry_kind = item.expiry_kind;
+    }
+    edit(code, patch);
+    const low = item.confidence.name < LOW_CONFIDENCE;
+    setPhoto(code, {
+      busy: null,
+      message: low
+        ? 'Not sure about the name. Please check it.'
+        : 'Filled in from the label. Check it, and it’ll be remembered for this barcode.',
+      warn: low,
+    });
+  }
+
   function remove(code: string) {
     batchTray.remove(code);
     setEntries((list) => list.filter((e) => e.code !== code));
@@ -241,6 +314,9 @@ export function ReviewScreen({ remote, onDone, onBack, rules = SHELF_LIFE_RULES 
             onEdit={(patch) => edit(entry.code, patch)}
             onRemove={() => remove(entry.code)}
             onRetry={() => void retry(entry)}
+            canReadPhotos={extract !== null}
+            onPhotoOfDate={(file) => void photoOfDate(entry.code, file)}
+            onPhotoOfLabel={(file) => void photoOfLabel(entry.code, file)}
           />
         ))}
       </ul>
@@ -279,11 +355,27 @@ interface CardProps {
   onEdit: (patch: Partial<Draft>) => void;
   onRemove: () => void;
   onRetry: () => void;
+  /** False in a build with no backend, where the photo buttons would only fail. */
+  canReadPhotos: boolean;
+  onPhotoOfDate: (file: File) => void;
+  onPhotoOfLabel: (file: File) => void;
 }
 
-function ReviewCard({ entry, categories, rules, problem, onEdit, onRemove, onRetry }: CardProps) {
+function ReviewCard({
+  entry,
+  categories,
+  rules,
+  problem,
+  onEdit,
+  onRemove,
+  onRetry,
+  canReadPhotos,
+  onPhotoOfDate,
+  onPhotoOfLabel,
+}: CardProps) {
   const id = useId();
-  const { code, count, lookup, draft, matches } = entry;
+  const { code, count, lookup, draft, matches, photo } = entry;
+  const busy = photo?.busy ?? null;
   const label = `Barcode ${code}`;
 
   if (!lookup || !draft) {
@@ -341,13 +433,14 @@ function ReviewCard({ entry, categories, rules, problem, onEdit, onRemove, onRet
                   Try again
                 </button>
               )}
-            {/* Needs the photo extraction endpoint (task 12) and capture UI (task 13). */}
-            <button type="button" className="chip" disabled aria-describedby={`${id}-soon`}>
-              Photo of front label
-            </button>
-            <span id={`${id}-soon`} className="muted review-soon">
-              Coming soon
-            </span>
+            {canReadPhotos && draft.mode === 'new' && (
+              <PhotoButtons
+                onFile={onPhotoOfLabel}
+                disabled={busy !== null}
+                takeLabel={busy === 'label' ? 'Reading label…' : 'Photo of front label'}
+                className="chip"
+              />
+            )}
           </div>
         </>
       )}
@@ -490,12 +583,22 @@ function ReviewCard({ entry, categories, rules, problem, onEdit, onRemove, onRet
                 Estimate ({formatShortDate(estimate, { estimated: true })})
               </button>
             )}
-            {/* The date-only photo mode arrives with photo capture (tasks 12 and 13). */}
-            <button type="button" className="chip" disabled>
-              Photo of date (coming soon)
-            </button>
+            {canReadPhotos && (
+              <PhotoButtons
+                onFile={onPhotoOfDate}
+                disabled={busy !== null}
+                takeLabel={busy === 'date' ? 'Reading date…' : 'Photo of date'}
+                className="chip"
+              />
+            )}
           </div>
         </div>
+      )}
+
+      {photo?.message && (
+        <p className={photo.warn ? 'flag-hint' : 'muted review-source'} role="status">
+          {photo.message}
+        </p>
       )}
 
       {problem && <p className="form-error">{PROBLEM_MESSAGES[problem]}</p>}

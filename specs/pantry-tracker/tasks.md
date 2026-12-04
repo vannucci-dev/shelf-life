@@ -90,7 +90,7 @@ Milestones:
   - An eval script that runs against `eval/photos/*.jpg` with expected JSON and reports name and date accuracy. Start with about 30 real photos.
   - _Req: 2.1, 2.3, 2.4, 2.8, 8.1 · ADR-0003_
 
-- [ ] **13. Photo capture UI**
+- [x] **13. Photo capture UI**
   - Take or pick a photo, resize it to about 1568 px, then show a draft review screen with low-confidence fields highlighted. An estimated expiry is applied when none is found, and the suggested location can be changed.
   - Confirm all drafts at once. On failure, fall back to the manual form with the photo still visible.
   - The photo is discarded after extraction unless keep-photos is on. An optional 200 px thumbnail can be kept.
