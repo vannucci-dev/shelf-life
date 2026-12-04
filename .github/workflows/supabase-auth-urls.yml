@@ -21,7 +21,7 @@ permissions:
 env:
   SUPABASE_PROJECT_REF: hyttjdbxxbqkyisazmgr
   # The Vercel production domain (Vercel project > Settings > Domains). No trailing slash.
-  PRODUCTION_URL: https://shelf-life.vercel.app
+  PRODUCTION_URL: https://shelf-life-kohl-mu.vercel.app
 
 jobs:
   update:
