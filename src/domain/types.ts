@@ -19,6 +19,11 @@ export interface SyncedRecord {
   created_at: string;
   updated_at: string;
   deleted_at?: string; // soft delete for sync
+  /**
+   * When each field last changed, for per-field merges (task 21, ADR-0007).
+   * Absent on records written before task 21.
+   */
+  field_updated_at?: Record<string, string>;
 }
 
 export interface Item extends SyncedRecord {

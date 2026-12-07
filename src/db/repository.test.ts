@@ -464,6 +464,15 @@ describe('recipes', () => {
       owner_id: 'user-1',
       created_at: clock,
       updated_at: clock,
+      field_updated_at: {
+        title: clock,
+        ingredients: clock,
+        steps: clock,
+        minutes: clock,
+        tags: clock,
+        source: clock,
+        source_url: clock,
+      },
     });
     expect(await repo.recipes.list()).toEqual([saved]);
     expect(await outboxKeys()).toEqual(['recipes:id-1']);
@@ -501,5 +510,170 @@ describe('recipes', () => {
     ]);
     await repo.clearAll();
     expect(await db.recipes.count()).toBe(0);
+  });
+});
+
+describe('field stamps (task 21, ADR-0007)', () => {
+  it('stamps every field of a new item and only the changed fields of an edit', async () => {
+    const item = await repo.items.create({ name: 'Milk', location: 'fridge', quantity: 2 });
+    expect(item.field_updated_at).toEqual({
+      name: clock,
+      location: clock,
+      quantity: clock,
+      expiry_kind: clock,
+      source: clock,
+      status: clock,
+    });
+
+    const created = clock;
+    clock = '2026-12-01T11:00:00.000Z';
+    const edited = await repo.items.update(item.id, { quantity: null, notes: 'Top shelf' });
+    expect(edited.field_updated_at).toEqual({
+      ...item.field_updated_at,
+      quantity: clock,
+      notes: clock,
+    });
+    expect(edited.field_updated_at?.name).toBe(created);
+
+    clock = '2026-12-01T12:00:00.000Z';
+    const removed = await repo.items.remove(item.id).then(() => db.items.get(item.id));
+    expect(removed?.field_updated_at?.deleted_at).toBe(clock);
+    expect(removed?.field_updated_at?.notes).toBe('2026-12-01T11:00:00.000Z');
+  });
+
+  it('stamps a derived expiry when an edit changes it', async () => {
+    const item = await repo.items.create({
+      name: 'Milk',
+      location: 'fridge',
+      category: 'dairy_milk',
+      expiry_date: '2026-12-20',
+    });
+    clock = '2026-12-01T11:00:00.000Z';
+    const opened = await repo.items.update(item.id, { opened_at: '2026-12-01' });
+    expect(opened.field_updated_at).toMatchObject({ opened_at: clock, effective_expiry: clock });
+  });
+
+  it('stamps settings and overrides per field', async () => {
+    await repo.settings.update({ expiring_soon_days: 5 });
+    clock = '2026-12-01T11:00:00.000Z';
+    await repo.settings.update({ keep_photos: true });
+    const row = await db.settings.get('user-1');
+    expect(row?.field_updated_at).toMatchObject({
+      expiring_soon_days: '2026-12-01T10:00:00.000Z',
+      keep_photos: clock,
+    });
+
+    await repo.overrides.save({ barcode: '123', name: 'Oat milk', category: 'milk' });
+    clock = '2026-12-01T12:00:00.000Z';
+    const saved = await repo.overrides.save({ barcode: '123', name: 'Oat drink' });
+    expect(saved.field_updated_at).toMatchObject({
+      name: clock,
+      category: clock, // cleared
+      barcode: '2026-12-01T11:00:00.000Z',
+    });
+  });
+
+  it('treats a record from before task 21 as changed in every field at its updated_at', async () => {
+    const legacy = {
+      id: 'old-1',
+      owner_id: 'user-1',
+      name: 'Rice',
+      location: 'pantry' as const,
+      expiry_kind: 'none' as const,
+      source: 'manual' as const,
+      status: 'active' as const,
+      created_at: '2026-11-01T10:00:00.000Z',
+      updated_at: '2026-11-20T10:00:00.000Z',
+    };
+    await db.items.put(legacy);
+    const edited = await repo.items.update('old-1', { quantity: 1 });
+    expect(edited.field_updated_at).toMatchObject({
+      name: legacy.updated_at,
+      location: legacy.updated_at,
+      quantity: clock,
+    });
+  });
+});
+
+describe('sync.applyRemote merges per field (task 21)', () => {
+  /** The local item as the server would send it back, with other changes. */
+  function serverVersion(
+    item: Awaited<ReturnType<Repository['items']['create']>>,
+    changes: Record<string, unknown>,
+    at: string,
+  ) {
+    const stamps = Object.fromEntries(Object.keys(changes).map((k) => [k, at]));
+    return {
+      ...item,
+      ...changes,
+      updated_at: at,
+      field_updated_at: { ...item.field_updated_at, ...stamps },
+    };
+  }
+
+  it('re-applies local fields still waiting in the outbox on top of a pulled row', async () => {
+    const item = await repo.items.create({ name: 'Milk', location: 'fridge', quantity: 2 });
+    await repo.outbox.ack(await repo.outbox.pending());
+
+    // Another member renames it at 11:00; this phone lowers the quantity at
+    // 11:30 and hasn't pushed yet when the rename is pulled.
+    const remote = serverVersion(item, { name: 'Oat milk' }, '2026-12-01T11:00:00.000Z');
+    clock = '2026-12-01T11:30:00.000Z';
+    await repo.items.update(item.id, { quantity: 1 });
+
+    expect(await repo.sync.applyRemote('items', [remote])).toBe(1);
+    const merged = await repo.items.get(item.id);
+    expect(merged).toMatchObject({ name: 'Oat milk', quantity: 1, updated_at: clock });
+    // The quantity still has to reach the server.
+    expect(await outboxKeys()).toEqual([`items:${item.id}`]);
+  });
+
+  it('takes a newer remote value over a pending local one and drops the entry', async () => {
+    const item = await repo.items.create({ name: 'Milk', location: 'fridge', quantity: 2 });
+    clock = '2026-12-01T10:30:00.000Z';
+    await repo.items.update(item.id, { quantity: 1 });
+    const local = await repo.items.get(item.id);
+
+    const remote = serverVersion(local!, { quantity: 0 }, '2026-12-01T11:00:00.000Z');
+    await repo.sync.applyRemote('items', [remote]);
+    expect((await repo.items.get(item.id))?.quantity).toBe(0);
+    expect(await outboxKeys()).toEqual([]);
+  });
+
+  it('does not rewrite a version the device already has', async () => {
+    const item = await repo.items.create({ name: 'Milk', location: 'fridge' });
+    expect(await repo.sync.applyRemote('items', [{ ...item }])).toBe(0);
+    expect(await outboxKeys()).toEqual([]);
+  });
+
+  it('merges a twin override saved under another id into the pulled one', async () => {
+    await repo.overrides.save({ barcode: '123', name: 'Oat milk' });
+    clock = '2026-12-01T11:00:00.000Z';
+    await repo.overrides.save({ barcode: '123', name: 'Oat milk', default_location: 'pantry' });
+
+    const remote = {
+      id: 'other-device',
+      owner_id: 'user-1',
+      barcode: '123',
+      name: 'Oat drink',
+      category: 'milk',
+      created_at: '2026-12-01T09:00:00.000Z',
+      updated_at: '2026-12-01T10:30:00.000Z',
+      field_updated_at: {
+        barcode: '2026-12-01T09:00:00.000Z',
+        name: '2026-12-01T10:30:00.000Z',
+        category: '2026-12-01T10:30:00.000Z',
+      },
+    };
+    await repo.sync.applyRemote('overrides', [remote]);
+    const merged = await repo.overrides.get('123');
+    expect(merged).toMatchObject({
+      id: 'other-device',
+      name: 'Oat drink',
+      category: 'milk',
+      default_location: 'pantry',
+    });
+    // The local default location is newer, so the merged row goes back up.
+    expect(await outboxKeys()).toEqual(['overrides:other-device']);
   });
 });

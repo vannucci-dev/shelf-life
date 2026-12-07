@@ -115,11 +115,13 @@ describe('sync engine', () => {
     await phone.sync();
     await laptop.sync();
 
-    expect(server.row('items', milk.id)).toMatchObject({ name: 'Whole milk', notes: null });
+    // Per field (task 21): the newer name wins, and the phone's note, which
+    // only the phone changed, is kept.
+    expect(server.row('items', milk.id)).toMatchObject({ name: 'Whole milk', notes: 'phone' });
     for (const d of [phone, laptop]) {
       const item = await d.repo.items.get(milk.id);
       expect(item?.name).toBe('Whole milk');
-      expect(item?.notes).toBeUndefined();
+      expect(item?.notes).toBe('phone');
       expect(await d.repo.outbox.pending()).toEqual([]);
     }
   });
