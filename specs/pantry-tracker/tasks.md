@@ -121,8 +121,9 @@ Milestones:
 
 ## M5: Polish and ship
 
-- [ ] **18. E2E suite**
+- [x] **18. E2E suite**
   - Playwright on a mobile viewport covering manual add, barcode scan with a mocked camera, offline edit then sync, photo capture with a mocked `/extract`, and recipe "cooked it".
+  - Signed-in flows run against a second build pointed at a fake Supabase (`e2e/backend/fakeBackend.ts`), so Claude, Open Food Facts and push are never called.
 
 - [ ] **19. Accessibility and performance pass**
   - Labels, contrast, focus order and dynamic type.
