@@ -25,6 +25,7 @@ Options considered for conflicts: keep record-level last-write-wins (simple, but
 - A household of one behaves exactly as today, so nothing changes for anyone who never shares.
 - Two people changing different fields of the same item both keep their change. Two people changing the **same** field still lose one edit, which matters most for quantity: two people each using one of three eggs while offline end with two, not one. That is acceptable for v1; quantity deltas (sending "-1" instead of "2") can be added later if it bites.
 - No new libraries; the change stays inside the existing sync engine, triggers and RLS. The cost is a JSON map on every row and a more involved trigger, both covered by tests with two simulated members.
-- Every RLS policy, the digest, the recipe cache, account deletion and storage paths change in one coordinated migration, so it is split into small tasks (19 to 22) and tested against plain Postgres in CI before it deploys.
+- Every RLS policy, the digest, the recipe cache, account deletion and storage paths change in one coordinated migration, so it is split into small tasks (20 to 23) and tested against plain Postgres in CI before it deploys.
 - Rate limits on `/extract` and `/recipes` stay per person, so a bigger household gets more calls; fine at personal scale.
+- Other members have to be able to sign in. Email codes can't reach them from Resend's test sender, so Google sign-in (task 19) comes first; Apple is left out because it needs a paid developer account.
 - One household per person keeps the UI simple (no household switcher). Supporting several later means adding a "current household" choice; the tables already allow it if the unique constraint is dropped.

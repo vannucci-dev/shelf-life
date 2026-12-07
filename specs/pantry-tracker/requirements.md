@@ -156,6 +156,16 @@ The app helps a person (or household) know what food they have across three stor
 11. THE SYSTEM SHALL show the household's name and members in Settings.
 12. WHEN a member is removed THE SYSTEM SHALL tell them on their next sync, clear the household's items from their devices, and give them a new empty household of their own.
 
+## Requirement 12: Sign in with Google
+
+**User story:** As someone invited to a household, I want to sign in with my Google account, so that I can join without waiting for an email.
+
+**Acceptance criteria**
+1. THE SYSTEM SHALL offer "Continue with Google" on the sign-in screen, alongside the existing email code.
+2. WHEN the user signs in with Google from an invite link THE SYSTEM SHALL return them to that invite after sign-in.
+3. THE SYSTEM SHALL complete Google sign-in inside the installed home-screen app on iPhone and Android, not only in the browser.
+4. WHEN a user signs in with Google using the same email address they used with the email code THE SYSTEM SHALL treat it as the same account.
+
 ---
 
 ## Decisions
@@ -171,4 +181,4 @@ The app helps a person (or household) know what food they have across three stor
 | OQ-7 | Receipts | After v1. |
 | OQ-8 | Audience | **Personal use** first. |
 | new | Recipes | **In v1** (Requirement 10). |
-| OQ-9 | How other household members sign in | **Open.** Sign-in emails come from Resend's test sender, which only delivers to the Resend account's own address, so nobody else can get a sign-in code yet. Households need either a verified sending domain in Resend (a domain Lorenzo owns, with DNS records added) or another sign-in method such as Google or Apple. Must be settled before task 21 ships. |
+| OQ-9 | How other household members sign in | **Google sign-in** (2026-12-07, Requirement 12). Sign-in emails come from Resend's test sender, which only reaches the Resend account's own address, and Lorenzo prefers free tiers with no custom domain over verifying a sending domain. Apple sign-in left out because it needs a paid Apple Developer account. |
