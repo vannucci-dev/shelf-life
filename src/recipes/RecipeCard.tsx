@@ -15,7 +15,7 @@ function SourceLink({ url, name }: { url: string; name: string }) {
   );
 }
 
-/** "BBC Good Food" for a URL with no stored site name, e.g. an older saved recipe. */
+/** "jamieoliver.com" for a URL with no stored site name, e.g. an older saved recipe. */
 function siteName(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, '');

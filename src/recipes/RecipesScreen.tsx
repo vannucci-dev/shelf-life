@@ -246,8 +246,9 @@ export function RecipesScreen({ remote }: Props) {
           )}
 
           <p className="muted recipe-note">
-            Recipes come from cooking sites such as BBC Good Food, found by AI to match what you
-            have. Each one links to its source for the method. Check the original for allergens.
+            Recipes come from cooking sites such as Jamie Oliver and RecipeTin Eats, found by AI to
+            match what you have. Each one links to its source for the method. Check the original for
+            allergens.
           </p>
 
           {!remote ? (

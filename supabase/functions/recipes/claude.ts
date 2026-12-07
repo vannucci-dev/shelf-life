@@ -37,6 +37,20 @@ function supportsServerFallback(model: string): boolean {
   return /^claude-(opus-5|fable-5|sonnet-5-5)/.test(model);
 }
 
+/** How many times one call may drop newly blocked sites and try again. */
+const MAX_DOMAIN_RETRIES = 2;
+
+/**
+ * The sites named in the API's "not accessible to our user agent" refusal, or
+ * an empty list for any other error. Those sites block Anthropic's crawler.
+ */
+export function blockedDomainsIn(error: unknown): string[] {
+  if (!(error instanceof Anthropic.BadRequestError)) return [];
+  const match = /not accessible to our user agent: \[([^\]]*)\]/.exec(error.message);
+  if (!match) return [];
+  return [...match[1]!.matchAll(/'([^']+)'|"([^"]+)"/g)].map((m) => (m[1] ?? m[2])!.toLowerCase());
+}
+
 const RESULT_TYPES = new Set(['web_search_tool_result', 'web_fetch_tool_result']);
 
 /** Adds every `url` inside search and fetch result blocks to `into`, normalised. */
@@ -71,8 +85,13 @@ export function createClaudeCaller(
   model: string = DEFAULT_MODEL,
   timeoutMs: number = TIMEOUT_MS,
 ) {
+  // Sites the API refused because they block Anthropic's crawler. Kept while
+  // the function stays warm, so later calls skip them straight away.
+  const blocked = new Set<string>();
+
   return async function callModel(request: ModelRequest): Promise<ModelReply> {
     const deadline = Date.now() + timeoutMs;
+    let domainRetries = 0;
     const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: request.text }];
     const seenUrls = new Set<string>();
     let container: string | undefined;
@@ -82,45 +101,61 @@ export function createClaudeCaller(
       for (let attempt = 0; attempt <= MAX_RESUMES; attempt++) {
         const remaining = deadline - Date.now();
         if (remaining <= 1000) throw new RecipesTimeoutError();
-        const response = await client.beta.messages.create(
-          {
-            model,
-            max_tokens: 16000,
-            // Finding everyday recipes doesn't need deep thought; speed and cost matter more.
-            output_config: { effort: 'low' },
-            ...(supportsServerFallback(model)
-              ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
-              : {}),
-            ...(container ? { container } : {}),
-            system: request.system,
-            tools: [
-              {
-                type: 'web_search_20260318',
-                name: 'web_search',
-                max_uses: MAX_SEARCHES,
-                allowed_domains: ALLOWED_DOMAINS,
-                user_location: { type: 'approximate', country: 'GB', timezone: 'Europe/London' },
-              },
-              {
-                type: 'web_fetch_20260318',
-                name: 'web_fetch',
-                max_uses: MAX_FETCHES,
-                allowed_domains: ALLOWED_DOMAINS,
-                max_content_tokens: MAX_FETCH_TOKENS,
-              },
-              {
-                name: SUBMIT_TOOL,
-                description:
-                  'Report the recipes you found. Call it once, at the end, with every recipe.',
-                strict: true,
-                input_schema: SUBMIT_TOOL_SCHEMA as unknown as Anthropic.Beta.BetaTool.InputSchema,
-              },
-            ],
-            messages,
-          },
-          // No retries: a second attempt would double the wait. The app offers a retry.
-          { timeout: remaining, maxRetries: 0 },
-        );
+        const domains = ALLOWED_DOMAINS.filter((d) => !blocked.has(d));
+        if (domains.length === 0) throw new Error('Every recipe site blocks the web tools');
+        let response: Anthropic.Beta.BetaMessage;
+        try {
+          response = await client.beta.messages.create(
+            {
+              model,
+              max_tokens: 16000,
+              // Finding everyday recipes doesn't need deep thought; speed and cost matter more.
+              output_config: { effort: 'low' },
+              ...(supportsServerFallback(model)
+                ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
+                : {}),
+              ...(container ? { container } : {}),
+              system: request.system,
+              tools: [
+                {
+                  type: 'web_search_20260318',
+                  name: 'web_search',
+                  max_uses: MAX_SEARCHES,
+                  allowed_domains: domains,
+                  user_location: { type: 'approximate', country: 'GB', timezone: 'Europe/London' },
+                },
+                {
+                  type: 'web_fetch_20260318',
+                  name: 'web_fetch',
+                  max_uses: MAX_FETCHES,
+                  allowed_domains: domains,
+                  max_content_tokens: MAX_FETCH_TOKENS,
+                },
+                {
+                  name: SUBMIT_TOOL,
+                  description:
+                    'Report the recipes you found. Call it once, at the end, with every recipe.',
+                  strict: true,
+                  input_schema:
+                    SUBMIT_TOOL_SCHEMA as unknown as Anthropic.Beta.BetaTool.InputSchema,
+                },
+              ],
+              messages,
+            },
+            // No retries: a second attempt would double the wait. The app offers a retry.
+            { timeout: remaining, maxRetries: 0 },
+          );
+        } catch (e) {
+          const refused = blockedDomainsIn(e).filter((d) => !blocked.has(d));
+          if (refused.length === 0 || domainRetries >= MAX_DOMAIN_RETRIES) throw e;
+          // The API refuses the whole request when a listed site blocks its crawler:
+          // drop those sites and ask again. Worth pruning them from RECIPE_SITES.
+          console.warn('recipes: dropping sites that block the web tools', refused);
+          refused.forEach((d) => blocked.add(d));
+          domainRetries++;
+          attempt--;
+          continue;
+        }
         answeredBy = response.model;
         if (response.container?.id) container = response.container.id;
         collectResultUrls(response.content, seenUrls);
