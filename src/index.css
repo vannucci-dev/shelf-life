@@ -183,6 +183,21 @@ body {
   cursor: pointer;
 }
 
+/* Reminder offer after the first item is added (task 14). */
+.push-prompt {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.75rem 1rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.push-prompt p {
+  margin: 0;
+}
+
 .tab:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;

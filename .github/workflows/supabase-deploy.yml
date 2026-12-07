@@ -5,6 +5,11 @@ name: Deploy Supabase
 #   SUPABASE_ACCESS_TOKEN  a personal access token from supabase.com/dashboard/account/tokens
 #   SUPABASE_DB_PASSWORD   the project's database password
 # Until both are set, the job reports that it skipped and succeeds.
+#
+# It also creates the Web Push (VAPID) keys the first time they are missing
+# (task 14) and stores them as Supabase secrets, so nobody has to copy keys
+# around. Existing keys are never replaced: that would break every device's
+# subscription.
 
 on:
   push:
@@ -49,6 +54,22 @@ jobs:
       - name: Link project
         if: steps.secrets.outputs.ready == 'true'
         run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
+      - name: Create Web Push keys if missing
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          # Fails the step if the list can't be read, so keys are never replaced by mistake.
+          existing="$(supabase secrets list)"
+          if grep -qw VAPID_PRIVATE_KEY <<<"$existing"; then
+            echo "VAPID keys already exist; leaving them alone."
+            exit 0
+          fi
+          umask 077
+          node .github/scripts/vapid-keys.mjs > "$RUNNER_TEMP/vapid.env"
+          while IFS='=' read -r _ value; do echo "::add-mask::$value"; done < "$RUNNER_TEMP/vapid.env"
+          supabase secrets set --env-file "$RUNNER_TEMP/vapid.env"
+          rm -f "$RUNNER_TEMP/vapid.env"
+          echo "Created VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY." >> "$GITHUB_STEP_SUMMARY"
       - name: Apply migrations
         if: steps.secrets.outputs.ready == 'true'
         run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes

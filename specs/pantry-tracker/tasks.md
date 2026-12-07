@@ -98,7 +98,7 @@ Milestones:
 
 ## M4: Reminders and recipes
 
-- [ ] **14. Web Push setup**
+- [x] **14. Web Push setup**
   - VAPID keys, a subscription stored in `push_subscriptions`, and a permission prompt shown at a sensible moment (after the first item is added, not on first launch).
   - iOS: show "Add to Home Screen" guidance when push isn't available.
   - _Req: 5.2_

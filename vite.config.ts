@@ -45,6 +45,8 @@ export default defineConfig(({ mode }) => ({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,wasm}'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
+        // Push and notification-tap handlers (task 14), from public/push-sw.js.
+        importScripts: ['push-sw.js'],
       },
       devOptions: {
         enabled: false,
