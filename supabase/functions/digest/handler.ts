@@ -7,6 +7,7 @@ import type {
   VapidKeys,
 } from '../_shared/webPush.ts';
 import { digestMessage, type DigestItem } from './message.ts';
+import { pickDigestRecipe, type CachedSuggestions } from './recipe.ts';
 
 /** One row of `due_digests()`: a user to notify now, already marked as sent. */
 export interface DueDigest {
@@ -23,6 +24,8 @@ export interface DigestDeps {
   keys: VapidKeys | null;
   /** Calls `due_digests()`. Throws BadSecretError when the database refuses the secret. */
   dueDigests(secret: string): Promise<DueDigest[]>;
+  /** Each user's cached recipe suggestions, newest first. */
+  cachedSuggestions(ownerIds: string[]): Promise<Map<string, CachedSuggestions[]>>;
   deleteSubscriptions(ids: string[]): Promise<void>;
   send(
     keys: VapidKeys,
@@ -62,11 +65,27 @@ export async function handleDigest(req: Request, deps: DigestDeps): Promise<Resp
     return json({ error: 'Could not read due digests' }, 500);
   }
 
-  const totals = { users: due.length, sent: 0, gone: 0, failed: 0 };
+  // A recipe idea is a bonus: if the cache can't be read, the digest still goes out.
+  let cached = new Map<string, CachedSuggestions[]>();
+  if (due.length > 0) {
+    try {
+      cached = await deps.cachedSuggestions(due.map((d) => d.owner_id));
+    } catch (e) {
+      console.error('could not read cached recipes', e);
+    }
+  }
+
+  const totals = { users: due.length, sent: 0, gone: 0, failed: 0, recipes: 0 };
   const gone: string[] = [];
   await Promise.all(
     due.map(async (digest) => {
-      const payload = digestMessage(digest.items ?? [], digest.item_count, digest.digest_date);
+      const items = digest.items ?? [];
+      const recipe = pickDigestRecipe(
+        cached.get(digest.owner_id) ?? [],
+        items.flatMap((i) => (i.id ? [i.id] : [])),
+      );
+      if (recipe) totals.recipes += 1;
+      const payload = digestMessage(items, digest.item_count, digest.digest_date, recipe);
       await Promise.all(
         (digest.subscriptions ?? []).map(async (s) => {
           const outcome = await deps.send(keys, s, payload);

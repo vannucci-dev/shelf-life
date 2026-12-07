@@ -4,6 +4,8 @@ import { useRepository } from '../inventory/repositoryContext';
 import { useInventory } from '../inventory/useInventory';
 import { DIETARY_OPTIONS } from '../settings/options';
 import { toCompactInventory } from './compactInventory';
+import type { CookedChange } from './cookedIt';
+import { CookedItSheet } from './CookedItSheet';
 import { SavedRecipeCard, SuggestedRecipeCard } from './RecipeCard';
 import { toSavedRecipe } from './savedRecipe';
 import {
@@ -58,8 +60,9 @@ interface Props {
 
 /**
  * Real recipes from cooking sites that use what's in the inventory, expiring
- * items first (task 16, Req 10.1–10.5, 10.7, 10.9, ADR-0006), and the user's
- * saved favourites.
+ * items first (task 16, Req 10.1–10.5, 10.7, 10.9, ADR-0006), "Cooked it" to
+ * take the ingredients out of the inventory (task 17, Req 10.6), and the
+ * user's saved favourites.
  */
 export function RecipesScreen({ remote }: Props) {
   const repo = useRepository();
@@ -68,6 +71,8 @@ export function RecipesScreen({ remote }: Props) {
   const [filters, setFilters] = useState<RecipeFilters | null>(null);
   const [load, setLoad] = useState<Load>({ state: 'idle' });
   const [saved, setSaved] = useState<SavedRecipe[]>([]);
+  const [cooking, setCooking] = useState<SuggestedRecipe | null>(null);
+  const [cookedMessage, setCookedMessage] = useState<string | null>(null);
   const ids = { time: useId(), tabs: useId() };
   const requestId = useRef(0);
   const autoLoaded = useRef(false);
@@ -123,6 +128,22 @@ export function RecipesScreen({ remote }: Props) {
     const existing = await repo.recipes.findByTitle(recipe.title);
     if (existing) await repo.recipes.remove(existing.id);
     else await repo.recipes.save(toSavedRecipe(recipe));
+  }
+
+  // Req 10.6: applied through the repository, so each change syncs like a manual edit.
+  async function applyCooked(changes: CookedChange[]) {
+    for (const change of changes) {
+      if (change.kind === 'finish') await repo.items.finish(change.itemId, 'consumed');
+      else await repo.items.update(change.itemId, { quantity: change.quantity });
+    }
+    const finished = changes.filter((c) => c.kind === 'finish').length;
+    const reduced = changes.length - finished;
+    const parts = [
+      finished > 0 && `${finished} used up`,
+      reduced > 0 && `${reduced} reduced`,
+    ].filter(Boolean);
+    setCookedMessage(`Inventory updated: ${parts.join(', ')}.`);
+    setCooking(null);
   }
 
   const savedTitles = new Set(saved.map((r) => r.title.toLowerCase()));
@@ -286,6 +307,11 @@ export function RecipesScreen({ remote }: Props) {
               </div>
             ) : (
               <>
+                {cookedMessage && (
+                  <p className="cooked-message" role="status">
+                    {cookedMessage}
+                  </p>
+                )}
                 <ul className="recipe-list" aria-label="Recipe ideas">
                   {load.recipes.map((recipe) => (
                     <SuggestedRecipeCard
@@ -293,6 +319,10 @@ export function RecipesScreen({ remote }: Props) {
                       recipe={recipe}
                       saved={savedTitles.has(recipe.title.toLowerCase())}
                       onToggleSave={() => void toggleSave(recipe)}
+                      onCooked={() => {
+                        setCookedMessage(null);
+                        setCooking(recipe);
+                      }}
                     />
                   ))}
                 </ul>
@@ -309,6 +339,15 @@ export function RecipesScreen({ remote }: Props) {
             )
           ) : null}
         </section>
+      )}
+
+      {cooking && items && (
+        <CookedItSheet
+          recipe={cooking}
+          items={items}
+          onApply={applyCooked}
+          onClose={() => setCooking(null)}
+        />
       )}
     </div>
   );

@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(17);
+select plan(18);
 
 -- Gina (London, 18:00) has items; Hal (New York, 18:00) has items; Ivy has
 -- notifications off; Jo is on but has nothing expiring; Kit has no device.
@@ -87,6 +87,9 @@ select is(
   (select array_agg(i ->> 'name' order by ord) from run1, jsonb_array_elements(items) with ordinality as e (i, ord)),
   array['Milk', 'Yogurt', 'Spinach'],
   'items are listed by effective expiry, skipping none, used up, deleted and fresh items');
+select ok(
+  (select bool_and((i ->> 'id')::uuid in (select id from public.items)) from run1, jsonb_array_elements(items) as e (i)),
+  'each listed item carries its id, for matching a recipe (task 17)');
 select is(
   (select jsonb_array_length(subscriptions) from run1), 1, 'her devices come with the digest');
 

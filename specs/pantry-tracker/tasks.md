@@ -114,7 +114,7 @@ Milestones:
   - UI: recipe cards showing the source site and link, have / missing / expiring ingredients, filters (time, diet, only what I have), and save to favourites.
   - _Req: 10.1–10.5, 10.7, 10.9 · ADR-0006_
 
-- [ ] **17. "Cooked it" and digest recipe**
+- [x] **17. "Cooked it" and digest recipe**
   - "Cooked it" opens a checklist of the ingredients used, with suggested quantity decreases, applied through the repository layer.
   - The digest includes one cached recipe idea that uses the expiring items.
   - _Req: 10.6, 10.8_

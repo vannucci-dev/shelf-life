@@ -128,10 +128,10 @@ Failure or timeout (10 s budget) falls back to the manual form, with the photo s
 2. The server answers from its cache when the same inventory snapshot and filters were searched in the last 3 days. Otherwise it claims a rate-limit slot and asks Claude, with web search and web fetch limited to trusted recipe sites, for 5 published recipes. Claude reports each through a strict `submit_recipes` tool: title, URL, minutes, servings, ingredients matched to inventory items, and a one-line summary.
 3. The server drops any recipe whose URL is not on an allowed site or did not come back from a search or fetch in that call. It derives `uses_items[]`, `missing[]`, `expiring_items[]` and `uses_expiring_count`, then ranks: expiring items used first, then fewest missing ingredients, then time. Staples (salt, pepper, oil, water) are always treated as available (Req 10.5).
 4. Each card shows the source site and links to the page for the method (Req 10.9); ingredients show have / missing / staple and "use soon" (Req 10.3). Saving keeps the title, ingredients, time and link (Req 10.7).
-5. "Cooked it" opens a checklist of `uses_items` with suggested quantity decreases (Req 10.6).
+5. "Cooked it" opens a checklist of `uses_items` with suggested quantity decreases (Req 10.6). The suggestion subtracts the recipe's amount when the units compare (g/kg, ml/L, spoons, or counts); otherwise the row starts unticked for the user to fill in. 0 left marks the item as used.
 
 ### 4.4 Daily digest (Req 5)
-A cron job runs every 15 minutes and selects users whose `digest_time` falls in that window. It computes items in the expiring soon or expired state and, if there are any, sends one Web Push. The digest can include one recipe idea taken from the newest cached `/recipes` answer (Req 10.8). Tapping the notification opens `/use-soon`.
+A cron job runs every 15 minutes and selects users whose `digest_time` falls in that window. It computes items in the expiring soon or expired state and, if there are any, sends one Web Push. The digest can include one recipe idea taken from the newest cached `/recipes` answer (Req 10.8): the cached recipe that uses the most of today's listed items, as an "Idea: title (site)" line. It is never generated for the digest; with no matching cached recipe the line is left out. Tapping the notification opens `/use-soon`.
 
 ## 5. Offline and sync (Req 7)
 

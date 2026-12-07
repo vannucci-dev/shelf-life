@@ -32,10 +32,11 @@ interface SuggestedProps {
   recipe: SuggestedRecipe;
   saved: boolean;
   onToggleSave: () => void;
+  onCooked: () => void;
 }
 
 /** One recipe idea: its source, what the user has, what's missing and what's expiring (Req 10.3). */
-export function SuggestedRecipeCard({ recipe, saved, onToggleSave }: SuggestedProps) {
+export function SuggestedRecipeCard({ recipe, saved, onToggleSave, onCooked }: SuggestedProps) {
   const have = recipe.ingredients.filter((i) => i.status !== 'missing').length;
   const headingId = `recipe-${recipe.id.replace(/[^a-z0-9]+/gi, '-')}`;
   return (
@@ -98,6 +99,14 @@ export function SuggestedRecipeCard({ recipe, saved, onToggleSave }: SuggestedPr
       >
         Method on {recipe.source_name} ↗
       </a>
+      <button
+        type="button"
+        className="button secondary recipe-cooked"
+        aria-label={`Cooked ${recipe.title}`}
+        onClick={onCooked}
+      >
+        Cooked it
+      </button>
     </li>
   );
 }

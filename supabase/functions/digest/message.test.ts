@@ -50,4 +50,14 @@ describe('digest message', () => {
     const message = digestMessage([{ name: 'Ham', expires: '2027-01-01' }], 1, '2026-12-31');
     expect(message.body).toBe('Tomorrow: Ham');
   });
+
+  it('ends with a recipe idea and its source when there is one (Req 10.8, 10.9)', () => {
+    const message = digestMessage([{ name: 'Milk', expires: '2026-12-07' }], 1, '2026-12-07', {
+      title: 'Rice pudding',
+      source_name: 'RecipeTin Eats',
+      source_url: 'https://www.recipetineats.com/rice-pudding/',
+    });
+    expect(message.body).toBe('Today: Milk\nIdea: Rice pudding (RecipeTin Eats)');
+    expect(message.url).toBe('/use-soon');
+  });
 });
