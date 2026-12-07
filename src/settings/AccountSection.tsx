@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useAuthService, useAuthState } from '../auth/authContext';
 import { useRepository } from '../inventory/repositoryContext';
 import { useSyncStatus, type SyncStatus } from '../sync/syncStatus';
@@ -8,8 +8,8 @@ type Step = { name: 'idle' } | { name: 'sent'; email: string } | { name: 'confir
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * Account settings (task 8): passwordless sign-in by email (Req 7.3) and
- * account deletion (Req 8.3). Sign-in is optional; the app works fully on
+ * Account settings (task 8): passwordless sign-in by email (Req 7.3), Google
+ * sign-in (task 19, Req 12) and account deletion (Req 8.3). Sign-in is optional; the app works fully on
  * one device without it.
  */
 export function AccountSection() {
@@ -23,7 +23,38 @@ export function AccountSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [google, setGoogle] = useState(false);
+  const [leavingForGoogle, setLeavingForGoogle] = useState(false);
   const ids = { email: useId(), code: useId(), help: useId() };
+
+  // Task 19: offer Google once the provider is switched on, and explain a failed return from it.
+  useEffect(() => {
+    if (!auth) return;
+    let cancelled = false;
+    auth.googleAvailable().then(
+      (on) => !cancelled && setGoogle(on),
+      () => {},
+    );
+    auth.redirectError().then(
+      (message) => !cancelled && message && setError(message),
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [auth]);
+
+  function continueWithGoogle() {
+    if (!auth) return;
+    setError('');
+    setNotice('');
+    setLeavingForGoogle(true);
+    // The page navigates away; it only comes back here if something went wrong.
+    auth.signInWithGoogle(window.location.pathname).catch((e: unknown) => {
+      setLeavingForGoogle(false);
+      setError(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+    });
+  }
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -86,9 +117,22 @@ export function AccountSection() {
       {state.status === 'signed_out' && step.name !== 'sent' && (
         <form className="account-form" onSubmit={sendEmail} noValidate>
           <p className="muted" id={ids.help}>
-            Sign in to keep your inventory in sync across your devices. We’ll email you a sign-in
-            link; there’s no password.
+            {google
+              ? 'Sign in to keep your inventory in sync across your devices. Use your Google account, or we’ll email you a sign-in link; there’s no password.'
+              : 'Sign in to keep your inventory in sync across your devices. We’ll email you a sign-in link; there’s no password.'}
           </p>
+          {google && (
+            <div className="chip-row">
+              <button
+                type="button"
+                className="button"
+                disabled={busy || leavingForGoogle}
+                onClick={continueWithGoogle}
+              >
+                {leavingForGoogle ? 'Opening Google…' : 'Continue with Google'}
+              </button>
+            </div>
+          )}
           <div className="field">
             <label htmlFor={ids.email}>Email</label>
             <input
@@ -102,7 +146,11 @@ export function AccountSection() {
             />
           </div>
           <div className="chip-row">
-            <button type="submit" className="button" disabled={busy}>
+            <button
+              type="submit"
+              className={google ? 'button secondary' : 'button'}
+              disabled={busy || leavingForGoogle}
+            >
               {busy ? 'Sending…' : 'Email me a sign-in link'}
             </button>
           </div>

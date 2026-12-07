@@ -5,8 +5,13 @@ name: Supabase auth config
 #     keeping every allow-list entry already there (localhost, phone dev server).
 #  2. Emails go out through Resend, using the sign-in templates in supabase/templates/
 #     (a link plus a 6-digit code, so the iPhone home-screen app can sign in).
-# Runs when this file or the templates change on main, or by hand from the Actions tab.
-# Secrets: SUPABASE_ACCESS_TOKEN (already used by supabase-deploy.yml) and RESEND_API_KEY.
+#  3. Google sign-in (task 19) is switched on with the Google OAuth client, once its
+#     secrets exist. The client's redirect URI is the Supabase callback
+#     https://<ref>.supabase.co/auth/v1/callback.
+# Runs when this file or the templates change on main, or by hand from the Actions tab
+# (run it by hand after adding or changing the Google secrets).
+# Secrets: SUPABASE_ACCESS_TOKEN (already used by supabase-deploy.yml), RESEND_API_KEY,
+# and GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET (optional: Google stays off without them).
 
 on:
   push:
@@ -36,6 +41,8 @@ jobs:
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v4
       - name: Check secrets
@@ -46,6 +53,9 @@ jobs:
           if [ -z "$RESEND_API_KEY" ]; then
             echo "::error::RESEND_API_KEY is not set, so sign-in emails can't carry the code. Add it under Settings > Secrets and variables > Actions, then re-run this workflow."
             exit 1
+          fi
+          if [ -z "$GOOGLE_CLIENT_ID" ] || [ -z "$GOOGLE_CLIENT_SECRET" ]; then
+            echo "::warning::GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is not set, so Google sign-in is left as it is. Add both, then re-run this workflow."
           fi
       - name: Update auth config
         run: |
@@ -76,6 +86,13 @@ jobs:
               mailer_subjects_confirmation: "Finish signing in to Shelf Life",
               mailer_templates_confirmation_content: $confirm
             }')
+          if [ -n "$GOOGLE_CLIENT_ID" ] && [ -n "$GOOGLE_CLIENT_SECRET" ]; then
+            # Someone who signed in with the email code and later uses Google with the same
+            # address keeps one account: Supabase links identities with the same verified email.
+            body=$(jq --arg id "$GOOGLE_CLIENT_ID" --arg secret "$GOOGLE_CLIENT_SECRET" \
+              '. + {external_google_enabled: true, external_google_client_id: $id, external_google_secret: $secret}' \
+              <<<"$body")
+          fi
           curl -fsS -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
             -H "Content-Type: application/json" -d "$body" "$api" \
-            | jq '{site_url, uri_allow_list, smtp_host, smtp_admin_email, mailer_otp_length, mailer_subjects_magic_link}'
+            | jq '{site_url, uri_allow_list, smtp_host, smtp_admin_email, mailer_otp_length, mailer_subjects_magic_link, external_google_enabled}'

@@ -8,7 +8,8 @@ import type { Page, Request, Route } from '@playwright/test';
  * needs no Docker, no hosted project, and never calls Claude, Open Food Facts
  * or a push service. It implements only what the app uses:
  *
- * - Auth: email code sign-in, the session's user, token refresh and sign-out.
+ * - Auth: email code sign-in, Google sign-in (the authorize redirect and the
+ *   PKCE code exchange), the session's user, token refresh and sign-out.
  * - PostgREST: upsert and `synced_at` pulls on the synced tables, kept in memory
  *   per test, with the server stamping `synced_at` like the real trigger.
  * - Edge functions: `extract`, `barcode/:code`, `recipes` and `push`, each
@@ -41,6 +42,10 @@ export interface FakeBackendOptions {
   signedIn?: boolean;
   /** Answers for edge functions, by name (`extract`, `barcode`, `recipes`, `push`). */
   functions?: Record<string, (call: FunctionCall, path: string) => FunctionReply>;
+  /** Whether the Google provider is on. Default false. */
+  google?: boolean;
+  /** What Google does when the app sends someone there. Default 'allow'. */
+  googleAnswer?: 'allow' | 'deny';
 }
 
 export interface FakeBackend {
@@ -55,6 +60,10 @@ export interface FakeBackend {
   offline: boolean;
   /** Paths of uploaded thumbnails. */
   uploads: string[];
+  /** Every visit to `/auth/v1/authorize`, with its query parameters. */
+  authorizeRequests: URLSearchParams[];
+  /** Bodies of `grant_type=pkce` token requests. */
+  codeExchanges: Record<string, unknown>[];
 }
 
 function base64url(value: object): string {
@@ -147,7 +156,7 @@ export async function fakeBackend(
   page: Page,
   options: FakeBackendOptions = {},
 ): Promise<FakeBackend> {
-  const { signedIn = true, functions = {} } = options;
+  const { signedIn = true, functions = {}, google = false, googleAnswer = 'allow' } = options;
   const stamp = makeClock();
   const tables = new Map<string, Map<string, Row>>();
   const table = (name: string) => {
@@ -165,6 +174,8 @@ export async function fakeBackend(
     calls: [],
     offline: false,
     uploads: [],
+    authorizeRequests: [],
+    codeExchanges: [],
   };
 
   if (signedIn) {
@@ -190,6 +201,28 @@ export async function fakeBackend(
       const { token } = bodyOf(request) as { token?: string };
       if (token !== '123456') {
         return json(route, 403, { code: 'otp_expired', msg: 'Token has expired or is invalid' });
+      }
+      return json(route, 200, session());
+    }
+    if (path === '/auth/v1/settings') {
+      return json(route, 200, { external: { email: true, google }, disable_signup: false });
+    }
+    if (path === '/auth/v1/authorize') {
+      // Stands in for Supabase + Google: straight back to the app, as if an account was chosen.
+      backend.authorizeRequests.push(url.searchParams);
+      const back = new URL(url.searchParams.get('redirect_to')!);
+      if (googleAnswer === 'allow') back.searchParams.set('code', 'e2e-oauth-code');
+      else {
+        back.searchParams.set('error', 'access_denied');
+        back.searchParams.set('error_description', 'The user denied the request');
+      }
+      return route.fulfill({ status: 302, headers: { location: back.toString() } });
+    }
+    if (path === '/auth/v1/token' && url.searchParams.get('grant_type') === 'pkce') {
+      const body = bodyOf(request) as Record<string, unknown>;
+      backend.codeExchanges.push(body);
+      if (body.auth_code !== 'e2e-oauth-code' || !body.code_verifier) {
+        return json(route, 400, { code: 'bad_code_verifier', msg: 'invalid flow state' });
       }
       return json(route, 200, session());
     }
