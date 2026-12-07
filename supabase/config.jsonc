@@ -479,6 +479,14 @@
     // },
   },
 
+  // The daily digest is called by pg_cron, not by a signed-in user, so the
+  // gateway's JWT check is off. due_digests() checks a database secret instead.
+  "functions": {
+    "digest": {
+      "verify_jwt": false
+    }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,
