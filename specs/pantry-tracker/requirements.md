@@ -1,6 +1,6 @@
 # Requirements: Pantry Tracker
 
-> Status: **Draft v0.2** (2026-11-26). Open questions resolved: defaults accepted, plus barcode scanning and recipe suggestions added to v1. See "Decisions" at the end.
+> Status: **Draft v0.3** (2026-12-07). v0.2 (2026-11-26) resolved the open questions and added barcode scanning and recipe suggestions to v1. v0.3 brings shared households into v1 (Requirement 11). See "Decisions" at the end.
 
 ## Introduction
 
@@ -11,11 +11,11 @@ The app helps a person (or household) know what food they have across three stor
 - Get warned before things expire.
 - Add items in seconds, from a photo or a barcode scan.
 - Get recipe ideas that use what I have, especially what's about to expire.
+- Share one inventory with the people I live with.
 
 ### Non-goals (v1)
 - Meal planning calendars, nutrition tracking.
 - Price tracking or grocery delivery integrations.
-- Multi-user households (the data model allows it later).
 - Bulk-adding from receipt photos (planned after v1).
 
 ### Glossary
@@ -23,6 +23,8 @@ The app helps a person (or household) know what food they have across three stor
 - **Location**: Fridge, Pantry, Spice rack and Freezer.
 - **Expiry date**: the date printed on the product (use-by or best-before), or an estimate.
 - **Capture**: the flow of turning a photo into one or more draft items.
+- **Household**: a group of people who share one inventory. Everyone who signs in belongs to exactly one household; on their own it is a household of one.
+- **Member**: a person in a household. The **owner** is the member who manages it (invites, removals, name).
 
 ---
 
@@ -77,8 +79,8 @@ The app helps a person (or household) know what food they have across three stor
 **User story:** As a user, I want to be reminded before food expires, so that I don't have to remember to check the app.
 
 **Acceptance criteria**
-1. WHEN one or more items enter the "Expiring soon" state THE SYSTEM SHALL send at most one digest notification per day listing them.
-2. THE SYSTEM SHALL let the user choose the notification time and turn notifications off.
+1. WHEN one or more items enter the "Expiring soon" state THE SYSTEM SHALL send at most one digest notification per day listing them. In a shared household each member who has notifications on gets their own digest of the household's items, at their own time.
+2. THE SYSTEM SHALL let the user choose the notification time and turn notifications off. These choices are per person, not per household.
 3. WHEN the user taps a notification THE SYSTEM SHALL open the "Use soon" view.
 
 ## Requirement 6: Find what I have
@@ -97,7 +99,7 @@ The app helps a person (or household) know what food they have across three stor
 **Acceptance criteria**
 1. THE SYSTEM SHALL persist all inventory changes durably.
 2. WHILE the device is offline THE SYSTEM SHALL allow browsing, searching and manual add/edit, AND SHALL sync changes when connectivity returns. Photo extraction, barcode lookup of new codes and recipe suggestions MAY require connectivity.
-3. WHERE the user signs in on more than one device THE SYSTEM SHALL sync the inventory between them.
+3. WHERE the user signs in on more than one device, or other members of their household use the app, THE SYSTEM SHALL sync the inventory between all of them.
 4. THE SYSTEM SHALL let the user export their inventory as CSV or JSON.
 
 ## Requirement 8: Privacy
@@ -107,7 +109,7 @@ The app helps a person (or household) know what food they have across three stor
 **Acceptance criteria**
 1. THE SYSTEM SHALL use captured photos only for item extraction and, if the user chooses, as the item's thumbnail.
 2. THE SYSTEM SHALL NOT retain the original full-size photo after extraction unless the user opts in.
-3. WHEN the user deletes their account or data THE SYSTEM SHALL delete all their items and stored photos.
+3. WHEN the user deletes their account or data THE SYSTEM SHALL delete all their personal data and, if they are the only member of their household, all its items and stored photos. Items in a household that still has other members stay with that household.
 
 ## Requirement 9: Add items by barcode
 
@@ -136,6 +138,34 @@ The app helps a person (or household) know what food they have across three stor
 8. WHEN the "Use soon" digest (Requirement 5) lists items THE SYSTEM SHALL include one recipe idea that uses them, if one is available.
 9. THE SYSTEM SHALL suggest only recipes published on a recipe source (such as a cooking website), and SHALL show and link to that source for each one. It SHALL NOT present recipes written by AI.
 
+## Requirement 11: Shared households
+
+**User story:** As a user who lives with other people, I want us to share one inventory, so that everyone sees what we have, adds what they buy, and gets reminded before it goes off.
+
+**Acceptance criteria**
+1. WHEN a user signs in for the first time THE SYSTEM SHALL put them in a new household of their own, so that nothing changes for someone who never shares.
+2. WHEN the owner asks to invite someone THE SYSTEM SHALL create an invite link and a short code that can be shared from the phone (share sheet or copy), valid for 7 days, and SHALL let the owner revoke it.
+3. WHEN a signed-in user opens a valid invite link or enters a valid code THE SYSTEM SHALL show the household's name and members and ask them to confirm before joining.
+4. WHEN a user who already has items joins a household THE SYSTEM SHALL ask whether to bring those items into the household or leave them behind (left-behind items are deleted with the old household once it has no members).
+5. A user SHALL belong to one household at a time. WHEN a member leaves THE SYSTEM SHALL keep the household's items with the household AND SHALL give the leaver a new empty household of their own.
+6. THE SYSTEM SHALL give every member the same rights over the inventory: add, edit, move, finish and delete items, barcode corrections and saved recipes.
+7. ONLY the owner SHALL be able to rename the household, create or revoke invites and remove members. WHEN the owner leaves or deletes their account THE SYSTEM SHALL make the longest-standing remaining member the owner.
+8. THE SYSTEM SHALL share items, barcode corrections, saved recipes and cached recipe suggestions across the household, AND SHALL keep notification settings, dietary preferences, the "expiring soon" window and the keep-photos choice per person.
+9. WHEN two members change different fields of the same item before syncing (for example one moves it, the other changes the quantity) THE SYSTEM SHALL keep both changes. WHEN they change the same field THE SYSTEM SHALL keep the later change.
+10. WHILE a member is offline THE SYSTEM SHALL let them browse and edit the household inventory as in Requirement 7.2, and SHALL merge their changes on reconnect as in 11.9.
+11. THE SYSTEM SHALL show the household's name and members in Settings.
+12. WHEN a member is removed THE SYSTEM SHALL tell them on their next sync, clear the household's items from their devices, and give them a new empty household of their own.
+
+## Requirement 12: Sign in with Google
+
+**User story:** As someone invited to a household, I want to sign in with my Google account, so that I can join without waiting for an email.
+
+**Acceptance criteria**
+1. THE SYSTEM SHALL offer "Continue with Google" on the sign-in screen, alongside the existing email code.
+2. WHEN the user signs in with Google from an invite link THE SYSTEM SHALL return them to that invite after sign-in.
+3. THE SYSTEM SHALL complete Google sign-in inside the installed home-screen app on iPhone and Android, not only in the browser.
+4. WHEN a user signs in with Google using the same email address they used with the email code THE SYSTEM SHALL treat it as the same account.
+
 ---
 
 ## Decisions
@@ -143,7 +173,7 @@ The app helps a person (or household) know what food they have across three stor
 | # | Question | Decision |
 |---|----------|----------|
 | OQ-1 | Platform | **PWA** (installable web app), mobile-first. |
-| OQ-2 | Single user or household | **Single user** for v1, multi-device sync; data model allows households later. |
+| OQ-2 | Single user or household | v0.2: single user. **v0.3 (2026-12-07): shared households in v1** (Requirement 11), one household per person, joined by invite link or code, owner plus equal members, per-field merge ([ADR-0007](../../docs/adr/0007-shared-households-and-per-field-merge.md)). |
 | OQ-3 | Offline | **Browse/search/edit offline**; photo extraction, barcode lookup of new codes and recipes need a connection. |
 | OQ-4 | Photo extraction | **Cloud vision model** (Claude). |
 | OQ-5 | Locations | **Fridge, Freezer, Pantry, Spice rack**; custom locations later. |
@@ -151,3 +181,4 @@ The app helps a person (or household) know what food they have across three stor
 | OQ-7 | Receipts | After v1. |
 | OQ-8 | Audience | **Personal use** first. |
 | new | Recipes | **In v1** (Requirement 10). |
+| OQ-9 | How other household members sign in | **Google sign-in** (2026-12-07, Requirement 12). Sign-in emails come from Resend's test sender, which only reaches the Resend account's own address, and Lorenzo prefers free tiers with no custom domain over verifying a sending domain. Apple sign-in left out because it needs a paid Apple Developer account. |

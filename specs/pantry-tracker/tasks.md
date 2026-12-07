@@ -1,6 +1,6 @@
 # Tasks: Pantry Tracker
 
-> Status: **Draft v0.1** (2026-11-26). Implements [design.md](design.md) v0.1 and [requirements.md](requirements.md) v0.2.
+> Status: **Draft v0.2** (2026-12-07). Implements [design.md](design.md) v0.2 and [requirements.md](requirements.md) v0.3. v0.2 adds Google sign-in (task 19), shared households (20 to 23) and a UX review with fixes (24 and 25) before the accessibility pass; the old tasks 19 and 20 are now 26 and 27.
 
 Tasks are listed in build order. Each one should be a single small PR that leaves the app working. `_Req: n.m_` points to acceptance criteria. Tick the boxes as tasks merge.
 
@@ -9,7 +9,9 @@ Milestones:
 - **M2, Sync and accounts** (8 to 9)
 - **M3, Fast capture** (10 to 13): barcode and photo.
 - **M4, Reminders and recipes** (14 to 17)
-- **M5, Polish and ship** (18 to 20)
+- **M5, Safety net** (18): E2E suite before the household changes.
+- **M6, Shared households** (19 to 23): Google sign-in, then households.
+- **M7, Review, polish and ship** (24 to 27)
 
 ---
 
@@ -119,17 +121,68 @@ Milestones:
   - The digest includes one cached recipe idea that uses the expiring items.
   - _Req: 10.6, 10.8_
 
-## M5: Polish and ship
+## M5: Safety net
 
 - [x] **18. E2E suite**
   - Playwright on a mobile viewport covering manual add, barcode scan with a mocked camera, offline edit then sync, photo capture with a mocked `/extract`, and recipe "cooked it".
   - Signed-in flows run against a second build pointed at a fake Supabase (`e2e/backend/fakeBackend.ts`), so Claude, Open Food Facts and push are never called.
 
-- [ ] **19. Accessibility and performance pass**
+## M6: Shared households
+
+- [ ] **19. Sign in with Google**
+  - Other people can't get a sign-in email yet (OQ-9), and Lorenzo wants to stay on free tiers with no custom domain, so add Google sign-in through Supabase Auth. Apple is left out (it needs a paid Apple Developer account).
+  - One-off setup by Lorenzo, with step-by-step instructions in the PR: a Google Cloud OAuth client (web) whose redirect URI is the Supabase callback, and the client id and secret saved as GitHub secrets. `supabase-auth-config.yml` turns the Google provider on with them.
+  - A "Continue with Google" button above the email form, using the redirect flow with PKCE (no popup). The email code stays for Lorenzo.
+  - Tested on the installed iPhone home-screen app as well as Safari and Android Chrome, since OAuth redirects in iOS standalone apps are the known weak spot.
+  - _Req: 12.1–12.4_
+
+- [ ] **20. Households schema and migration**
+  - Migration for `households`, `household_members` (unique `user_id`) and `household_invites`, plus `household_id` on `items`, `user_product_overrides`, `saved_recipes` and `recipe_suggestions`.
+  - A trigger that gives every new user a household of their own, and a backfill that does the same for existing users and moves their rows and thumbnails (`thumbnails/<household>/…`) into it.
+  - RLS on shared tables through `private.my_household()`; `owner_id` on shared tables becomes nullable "added by" with `on delete set null`; deleting a household cascades.
+  - The sync engine swaps the placeholder household `local` like it does the owner, so nothing visible changes yet.
+  - Tests on plain Postgres: a member reads and writes their household's rows and nobody else's; the backfill leaves each existing user with the same rows.
+  - _Req: 11.1, 11.8, 8.3 · ADR-0007_
+
+- [ ] **21. Per-field merge sync**
+  - `field_updated_at` on every synced table, stamped by the repository layer for the fields each write changes.
+  - The `merge_fields` trigger replaces `keep_newest_write`: newest value per field, `deleted_at` included, record-level fallback for rows without a map.
+  - The engine re-applies pending outbox fields after a pull.
+  - Tests with two simulated members: different fields both kept, same field keeps the later one, delete against an older edit, an offline member reconnecting.
+  - _Req: 11.9, 11.10, 7.3 · ADR-0007_
+
+- [ ] **22. Invite, join and manage a household**
+  - Needs task 19, so the people invited can sign in.
+  - RPCs `create_invite`, `revoke_invite`, `join_household(code, bring_items)`, `leave_household`, `remove_member`, `rename_household`, with owner checks, ownership hand-over and a rate limit on joining.
+  - Settings → Household: name, member list, invite (share sheet, copy fallback), open invites with revoke, leave, remove (owner only).
+  - A `/join/<code>` route (and "enter a code" in Settings) with sign-in first, a confirm screen and the "bring my items" choice.
+  - The device re-syncs when its household changes, and tells a removed member before clearing the shared rows.
+  - An E2E spec in `e2e/backend/` for invite, join with "bring my items", and leave.
+  - _Req: 11.2–11.7, 11.11, 11.12_
+
+- [ ] **23. Household-aware server features**
+  - Daily digest: each member with notifications on gets the household's items at their own time, using their own expiring-soon window.
+  - Recipe cache keyed by household (diet in the key); the digest recipe idea reads the household's cache.
+  - `delete-account`: leave rules first, then delete the household and its files only if the user was its last member.
+  - Barcode corrections shared through the household.
+  - _Req: 5.1, 8.3, 10.8, 11.5, 11.8_
+
+## M7: Review, polish and ship
+
+- [ ] **24. UX review**
+  - Walk every screen and flow of the live app on a phone-sized screen with realistic sample data, in light and dark, including the household screens: first launch, inventory, add/edit, barcode, photo, use soon, search, recipes, cooked it, settings, sign-in, invite and join.
+  - Write a findings report (screenshots, the problem, why it matters, a suggested fix, severity) and agree with Lorenzo which fixes go into task 25.
+  - No code changes in this task.
+
+- [ ] **25. UX fixes**
+  - The fixes chosen from the task 24 report, as one or more small PRs.
+  - _Scope set by task 24_
+
+- [ ] **26. Accessibility and performance pass**
   - Labels, contrast, focus order and dynamic type.
   - Lighthouse PWA and performance scores of at least 90, and a lazy-loaded scanner and capture code.
 
-- [ ] **20. Deploy** (hosting on Vercel, auth URLs, Resend SMTP and code emails done early; smoke test left)
+- [ ] **27. Deploy** (hosting on Vercel, auth URLs, Resend SMTP and code emails done early; smoke test left)
   - Host the frontend (e.g. Vercel or Netlify) and deploy the Supabase functions from CI.
   - A production smoke test, plus a short "how to install on your phone" section in the README.
   - Custom SMTP (e.g. Resend) for Supabase Auth, the email templates from `supabase/templates/`, and `VITE_AUTH_EMAIL_CODE=true`, so sign-in works in the iPhone home-screen app and isn't capped by the built-in sender's rate limit.
@@ -138,4 +191,4 @@ Milestones:
 ---
 
 ## Later (not v1)
-Households and shared inventories (and a per-field merge ADR), receipt capture, custom locations, recipe import from URL, a shopping list from recipe gaps, and a Capacitor wrapper.
+Sign in with Apple, a verified email domain, several households per person, quantity deltas for concurrent edits, receipt capture, custom locations, recipe import from URL, a shopping list from recipe gaps, and a Capacitor wrapper.

@@ -1,6 +1,6 @@
 # 0002: Local-first storage, synced to Supabase
 
-- Status: Accepted
+- Status: Accepted; conflict handling amended by [0007](0007-shared-households-and-per-field-merge.md) (per-field merge for households)
 - Date: 2026-11-26
 
 ## Context

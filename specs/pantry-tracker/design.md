@@ -1,10 +1,10 @@
 # Design: Pantry Tracker
 
-> Status: **Draft v0.1** (2026-11-26). Implements [requirements.md](requirements.md) v0.2. Big decisions are recorded as ADRs in [`docs/adr/`](../../docs/adr/).
+> Status: **Draft v0.2** (2026-12-07). Implements [requirements.md](requirements.md) v0.3. v0.2 adds shared households (§3, §4.5, §5, §7, [ADR-0007](../../docs/adr/0007-shared-households-and-per-field-merge.md)). Big decisions are recorded as ADRs in [`docs/adr/`](../../docs/adr/).
 
 ## 1. Overview
 
-A mobile-first **Progressive Web App** (installable from the browser on iOS and Android) that keeps the inventory **locally first** in the browser and syncs it to a small hosted backend. Three features need a server: **photo extraction** and **recipe suggestions** use the Claude API, and **barcode lookups** use Open Food Facts. The server keeps the API key secret and sends the daily push digest.
+A mobile-first **Progressive Web App** (installable from the browser on iOS and Android) that keeps the inventory **locally first** in the browser and syncs it to a small hosted backend. Three features need a server: **photo extraction** and **recipe suggestions** use the Claude API, and **barcode lookups** use Open Food Facts. The server keeps the API key secret and sends the daily push digest. People who live together share one inventory as a **household**; someone who never shares is simply a household of one.
 
 ```
 ┌──────────────────────── Phone (PWA) ────────────────────────┐
@@ -16,7 +16,7 @@ A mobile-first **Progressive Web App** (installable from the browser on iOS and 
 └─────────┼────────────────────────────────────────────────────┘
           │ HTTPS
 ┌─────────▼──────────── Backend (Supabase) ───────────────────┐
-│ Auth · Postgres (items, products, recipes) · Row-level sec.  │
+│ Auth · Postgres (households, items, products, recipes) · RLS │
 │ Edge functions:                                              │
 │   /extract   → Claude vision  (photo → draft items)          │
 │   /barcode   → Open Food Facts lookup + cache                │
@@ -40,7 +40,7 @@ A mobile-first **Progressive Web App** (installable from the browser on iOS and 
 
 ## 3. Data model
 
-All records have `id` (UUID, generated on device), `created_at`, `updated_at`, `deleted_at` (soft delete for sync), and `owner_id`. `owner_id` is a user id in v1. Making it a `household_id` later is the only change needed for shared inventories.
+All records have `id` (UUID, generated on device), `created_at`, `updated_at`, `deleted_at` (soft delete for sync), and `owner_id`. Shared records (items, barcode corrections, saved recipes, cached recipe suggestions) also have `household_id`, which decides who can see them; on those `owner_id` means "added by" and becomes null if that person deletes their account. Synced records carry `field_updated_at`, a map from field name to the device time it last changed, used for per-field merges (§5). Settings stay per user.
 
 ```ts
 type Location = 'fridge' | 'freezer' | 'pantry' | 'spice_rack';
@@ -92,6 +92,27 @@ interface SavedRecipe {
   source: 'ai_generated' | 'url'; source_url?: string;
 }
 
+interface Household {           // Req 11
+  id: string;
+  name: string;                 // "Flat 3", defaults to "<first name>'s household"
+}
+
+interface HouseholdMember {     // unique on user_id: one household per person (Req 11.5)
+  household_id: string;
+  user_id: string;
+  role: 'owner' | 'member';     // owner manages invites, removals and the name (Req 11.7)
+  joined_at: string;            // the longest-standing member becomes owner if the owner leaves
+  display_name?: string;        // shown in the member list; defaults to the email's local part
+}
+
+interface HouseholdInvite {     // Req 11.2
+  code: string;                 // 6 chars, no look-alikes (0/O, 1/I); link is /join/<code>
+  household_id: string;
+  created_by: string;
+  expires_at: string;           // 7 days after creation
+  revoked_at?: string;
+}
+
 interface Settings {
   expiring_soon_days: number;   // default 3
   digest_time: string;          // "18:00", user's local time
@@ -133,13 +154,22 @@ Failure or timeout (10 s budget) falls back to the manual form, with the photo s
 ### 4.4 Daily digest (Req 5)
 A cron job runs every 15 minutes and selects users whose `digest_time` falls in that window. It computes items in the expiring soon or expired state and, if there are any, sends one Web Push. The digest can include one recipe idea taken from the newest cached `/recipes` answer (Req 10.8): the cached recipe that uses the most of today's listed items, as an "Idea: title (site)" line. It is never generated for the digest; with no matching cached recipe the line is left out. Tapping the notification opens `/use-soon`.
 
+### 4.5 Households (Req 11)
+1. **First sign-in**: a trigger on `auth.users` (and a one-off migration for existing users) creates a household named after the user, makes them its owner, and moves their rows into it. Someone who never shares never sees the word "household" outside Settings.
+2. **Invite**: Settings → Household shows the name, the members (owner marked) and an "Invite someone" button, shown to the owner only. It calls `create_invite()`, which returns a code and the link `https://<app>/join/<code>`, and opens the phone's share sheet (`navigator.share`, with copy as the fallback). Open invites are listed with a revoke button.
+3. **Join** (the joiner signs in first, usually with Google, §7): opening `/join/<code>` (or typing the code in Settings) asks a signed-out visitor to sign in first, then shows "Join <household> with <members>?" If the joiner has active items it adds "Bring my N items" (on by default) or "Leave them". Confirming calls `join_household(code, bring_items)`, which checks the code is valid and unexpired, moves the membership, re-homes the items and thumbnails if asked, and deletes the old household if it is now empty. The device then re-syncs (§5).
+4. **Leave / remove**: `leave_household()` and `remove_member(user_id)` (owner only) move the person into a new household of their own with nothing in it. If the owner leaves, the longest-standing member becomes owner. A removed member's device learns on its next sync (its pull returns "not a member") and shows "You were removed from <household>" before clearing the shared rows.
+5. **What's per person**: settings (digest time, notifications, dietary, expiring-soon days, keep photos), push subscriptions and rate limits. Each member's digest lists the household's items at that member's time, using their own expiring-soon window. The recipe cache is keyed by household, so one person's search is reused by the others; dietary filters are part of the cache key, so different diets don't share an answer.
+
 ## 5. Offline and sync (Req 7)
 
 - **Local-first**: the UI reads and writes only Dexie. Each write is also added to an `outbox`.
 - **Sync loop**: whenever the app is online (on start, on focus, and every 60 s), it pushes the outbox and then pulls rows with `synced_at > last_pulled_at`. `synced_at` is stamped by the server on every write; the device's own `updated_at` can't be the pull cursor, because a device that was offline pushes old `updated_at` values after other devices have already pulled past them.
-- **Conflicts**: last-write-wins per record using `updated_at`, enforced in Postgres: a trigger ignores an update whose `updated_at` is older than the stored row. This is acceptable for one user on a few devices. A household version will need per-field merges ([ADR-0002](../../docs/adr/0002-local-first-sync-with-supabase.md)).
+- **Conflicts** (v0.1, tasks 1 to 18): last-write-wins per record using `updated_at`, enforced in Postgres: a trigger ignores an update whose `updated_at` is older than the stored row ([ADR-0002](../../docs/adr/0002-local-first-sync-with-supabase.md)).
+- **Per-field merge** (v0.2, task 21, [ADR-0007](../../docs/adr/0007-shared-households-and-per-field-merge.md)): every local edit stamps the fields it changed in `field_updated_at`, and the outbox sends the row with that map. The `keep_newest_write` trigger becomes `merge_fields`: for each field, the value with the newer timestamp wins, `field_updated_at` keeps the newest stamp per field, and `updated_at` becomes the newest of them. `deleted_at` is merged like any other field. On pull, the device applies the server row and then re-applies its own fields still waiting in the outbox. Rows without a map fall back to the record-level rule. Same-field edits still keep the later one, so two concurrent quantity decreases count once (accepted for v1).
+- **Household on the device**: local rows keep the placeholder owner `local`, and now also the placeholder household `local`; the engine swaps in the real ids on push and back on pull. When the device's household changes (join, leave, removed), the engine clears the device's shared rows and pulls the new household, the same way it already handles signing in to a different account. A join with "bring my items" is done on the server, so the items come back in the next pull.
 - **Sync details** (task 9, `src/sync/`): local rows keep the owner id `local`, and the engine swaps in the signed-in user's id on push and back on pull. Each pull starts a few seconds before the cursor, since a row's `synced_at` is stamped before its transaction commits; applying a row twice changes nothing. A row the server refuses as invalid is dropped from the outbox with a warning, so it can't block every later sync. Signing in to a different account than the one the device last synced with clears the device's rows first. Screens read Dexie through live queries, so pulled changes appear without a reload.
-- **Photo details** (task 13, `src/photo/`): capture uses a file input (camera or library), which works in the installed iOS PWA. The photo is decoded through an `<img>` (EXIF rotation applied; Safari opens HEIC) and redrawn as a JPEG of at most 1568 px. Offline or failed reads fall back to the manual form with the photo on show; nothing is queued. Thumbnails are opt-in per save (200 px, `thumbnails/<user>/<id>-thumb.jpg`); with `keep_photos` on the 1568 px photo is stored beside it. Uploads need sign-in and a connection, otherwise the items save without one.
+- **Photo details** (task 13, `src/photo/`): capture uses a file input (camera or library), which works in the installed iOS PWA. The photo is decoded through an `<img>` (EXIF rotation applied; Safari opens HEIC) and redrawn as a JPEG of at most 1568 px. Offline or failed reads fall back to the manual form with the photo on show; nothing is queued. Thumbnails are opt-in per save (200 px, `thumbnails/<user>/<id>-thumb.jpg`, moving to `thumbnails/<household>/…` in task 20); with `keep_photos` on the 1568 px photo is stored beside it. Uploads need sign-in and a connection, otherwise the items save without one.
 - **Push details** (task 14, `src/push/`, `supabase/functions/push`, `supabase/functions/_shared/webPush.ts`): VAPID keys live only in Supabase secrets (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`); the deploy workflow creates them once if missing and never replaces them. The app fetches the public key from `GET /push`. Devices are saved through `save_push_subscription()`, which takes an endpoint over from a previous account on the same phone. Sending is our own RFC 8291 (aes128gcm) + RFC 8292 code on Web Crypto, because Safari rejects the older aesgcm encoding. The service worker's handlers live in `public/push-sw.js` (imported by Workbox); every push shows a notification, since iOS revokes subscriptions that don't. The offer appears on the inventory after the first item, signed in only; iPhone Safari gets Add to Home Screen guidance instead. Settings has the on/off switch, the time and a test button (`POST /push`).
 - **Digest details** (task 15, `supabase/functions/digest`, migration `…_daily_digest.sql`): the `daily-digest` pg_cron job runs every 15 minutes and calls the function through pg_net with a random secret kept in `private.digest_config`; the function has JWT checks off and `due_digests()` checks the secret, so no key is copied anywhere. `due_digests()` picks users with notifications on and a device, whose `digest_time` passed less than an hour ago in their zone (yesterday's too, so 23:50 is caught after midnight), lists active items with an effective expiry up to `expiring_soon_days` ahead, and records the day in `private.digest_sends` so nobody gets two. Users with nothing to list are skipped and not recorded. The zone comes from the device: `save_push_subscription()` takes `p_time_zone`, stores it on the subscription and copies it to `settings.time_zone` without touching `updated_at`; the digest falls back to the newest device's zone, then UTC. The notification names up to five items grouped as Expired / Today / Tomorrow / Soon, with "+N more", and opens `/use-soon`.
 - **Offline features**: browse, search, add, edit, and scanning known barcodes. Capture, new barcode lookups and recipes are queued or disabled, with a clear "needs connection" message.
@@ -150,10 +180,12 @@ A client-side search over Dexie, using a normalised lowercase name plus a prefix
 
 ## 7. Security and privacy (Req 8)
 - The Claude API key exists only in Edge Function secrets and never reaches the client.
-- Postgres row-level security uses `owner_id = auth.uid()` on every user table. The `products` cache is shared and read-only to clients.
+- Postgres row-level security uses `household_id = private.my_household()` on shared tables and `owner_id = auth.uid()` on personal ones (settings, push subscriptions, rate limits). `private.my_household()` is a `security definer` function that reads `household_members`, so policies don't recurse. Membership, invites and households are changed only through RPCs, never by direct writes. The `products` cache is shared and read-only to clients.
+- Invite codes are random, single-household, expire after 7 days and can be revoked; `join_household()` is rate limited per user to stop code guessing.
 - Images are sent to `/extract` and are not stored by us unless `keep_photos` is on. Under Anthropic's API terms, inputs are not used for training by default.
 - Sign-in is passwordless: Supabase Auth emails a magic link that also carries a 6-digit code. An app installed to the iOS home screen has storage separate from Safari, so there the user types the code instead of tapping the link. Signing in is optional; without it the app stays local to one device.
-- Account deletion cascades to items, overrides, saved recipes and storage objects (Req 8.3). The `delete-account` edge function removes the user's files through the Storage API first, then deletes the auth user, and every table's `owner_id` foreign key cascades. The device then clears its local database.
+- **Google sign-in** (v0.2, task 19, OQ-9): Resend's test sender only delivers to the Resend account's own address, and Lorenzo wants to stay on free tiers without a custom domain, so other people sign in with Google through Supabase Auth. The Google OAuth client's redirect URI is the Supabase callback (`https://<ref>.supabase.co/auth/v1/callback`), so the `*.vercel.app` address doesn't need verifying with Google; Supabase then returns to the site URL already on its allow list (plus `/join/*`). The app uses the redirect flow with PKCE, not a popup, which is what works in the installed iOS app. Someone who has used the email code and later uses Google with the same address keeps one account, since Supabase links identities with the same verified email. Apple sign-in is not offered (it needs a paid Apple Developer account and a key rotated every 6 months).
+- Account deletion (Req 8.3): the `delete-account` edge function first runs the leave rules (ownership passes on). If the user was the household's only member, it removes the household's files through the Storage API and deletes the household, which cascades to its items, overrides, saved recipes and recipe cache. Otherwise the household and its items stay, and the user's `owner_id` on them becomes null. Then it deletes the auth user, which cascades to their personal rows. The device then clears its local database.
 - Each user has a rate limit on `/extract` and `/recipes` to cap API spend.
 
 ## 8. Cost estimate (personal use)
@@ -165,4 +197,4 @@ Roughly 5 to 10 photo extractions and 2 to 5 recipe calls a week fit comfortably
 - **E2E tests**: Playwright on a mobile viewport covering add manually, scan a barcode (with a mocked camera), the offline edit-then-sync flow, and the recipe "cooked it" flow.
 
 ## 10. Out of scope / later
-Households and sharing, receipt capture, custom locations, recipe import from URL, a shopping list generated from recipe gaps, and native app wrappers (Capacitor) if PWA limits start to hurt.
+Several households per person, receipt capture, custom locations, recipe import from URL, a shopping list generated from recipe gaps, and native app wrappers (Capacitor) if PWA limits start to hurt.
