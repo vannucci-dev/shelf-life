@@ -1,26 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-
-/** A large test photo, drawn in the browser so the suite needs no image files. */
-async function bigPhoto(page: Page, width: number, height: number): Promise<Buffer> {
-  const base64 = await page.evaluate(
-    async ([w, h]) => {
-      const canvas = new OffscreenCanvas(w!, h!);
-      const ctx = canvas.getContext('2d')!;
-      ctx.fillStyle = '#c33';
-      ctx.fillRect(0, 0, w!, h!);
-      ctx.fillStyle = '#fff';
-      ctx.font = '200px sans-serif';
-      ctx.fillText('MILK', 100, 400);
-      const blob = await canvas.convertToBlob({ type: 'image/png' });
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      let binary = '';
-      for (const b of bytes) binary += String.fromCharCode(b);
-      return btoa(binary);
-    },
-    [width, height],
-  );
-  return Buffer.from(base64, 'base64');
-}
+import { expect, test } from '@playwright/test';
+import { bigPhoto } from './testPhoto';
 
 // E2E builds have no backend, so the photo can't be read: the screen resizes it,
 // keeps it on show, and offers the manual form instead (Req 2.5).

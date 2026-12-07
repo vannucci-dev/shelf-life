@@ -38,6 +38,8 @@ npm run preview      # serve dist/ at http://localhost:4173
 npm run e2e          # Playwright, desktop and mobile viewports, against the production build
 ```
 
+The E2E suite builds the app twice: once with no backend, and once against a fake Supabase that the specs in `e2e/backend/` answer in the browser (sign-in, sync, and the barcode, extract and recipes functions). No real service is called, so it needs no keys or Docker.
+
 The service worker only exists in the production build, so test installing and offline mode with `npm run build && npm run preview`. Browsers only allow installing over HTTPS or on localhost; to try installing on a phone, use the hosted app (see Hosting).
 
 The barcode scanner needs the camera, which browsers only allow over HTTPS or on localhost. On a laptop `npm run dev` is enough. On a phone on the same Wi-Fi, run `npm run dev:phone` and open the `Network:` address it prints; the certificate is self-signed, so accept the warning once.
