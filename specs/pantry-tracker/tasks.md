@@ -157,6 +157,7 @@ Milestones:
   - Settings → Household: name, member list, invite (share sheet, copy fallback), open invites with revoke, leave, remove (owner only).
   - A `/join/<code>` route (and "enter a code" in Settings) with sign-in first, a confirm screen and the "bring my items" choice.
   - The device re-syncs when its household changes, and tells a removed member before clearing the shared rows.
+  - An E2E spec in `e2e/backend/` for invite, join with "bring my items", and leave.
   - _Req: 11.2–11.7, 11.11, 11.12_
 
 - [ ] **23. Household-aware server features**

@@ -1,6 +1,6 @@
 # 0007: Shared households, with per-field merge
 
-- Status: Proposed (amends [0002](0002-local-first-sync-with-supabase.md))
+- Status: Accepted (amends [0002](0002-local-first-sync-with-supabase.md))
 - Date: 2026-12-07
 
 ## Context
