@@ -1,15 +1,18 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../App.tsx';
-import type { Repository } from '../db';
+import { createLocalRepository, type Repository } from '../db';
 import { addDays, toLocalIsoDate } from '../domain';
-import { testRepository } from '../test/repository.ts';
 
 let repo: Repository;
 const today = toLocalIsoDate();
 
 beforeEach(() => {
-  repo = testRepository();
+  // Each write is a minute after the last, so "Recently added" has no ties.
+  let t = Date.parse('2026-12-01T09:00:00Z');
+  repo = createLocalRepository(`test-${crypto.randomUUID()}`, {
+    now: () => new Date((t += 60_000)).toISOString(),
+  });
 });
 
 function openSearch() {
