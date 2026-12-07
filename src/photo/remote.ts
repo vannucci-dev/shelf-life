@@ -47,7 +47,7 @@ export interface ExtractRemote {
 }
 
 export interface PhotoStore {
-  /** Uploads to the signed-in user's folder; resolves to the stored path, or null when it can't. */
+  /** Uploads to the signed-in user's household folder; resolves to the stored path, or null when it can't. */
   upload(name: string, jpeg: Blob): Promise<string | null>;
   /** A short-lived URL for showing a stored image, or null. */
   url(path: string): Promise<string | null>;
@@ -141,13 +141,29 @@ export function createSupabaseExtractRemote(client: SupabaseClient): ExtractRemo
 
 export function createSupabasePhotoStore(client: SupabaseClient): PhotoStore {
   const bucket = () => client.storage.from('thumbnails');
+  // The household id per user, so a thumbnail and its full photo share a folder.
+  const folders = new Map<string, string>();
+
+  /**
+   * Photos live in `<household id>/` (task 20). If the household can't be read,
+   * the user's own folder still works: the bucket allows it, and members can
+   * read any file an item in their household points to.
+   */
+  async function folderFor(userId: string): Promise<string> {
+    const known = folders.get(userId);
+    if (known) return known;
+    const { data, error } = await client.rpc('my_household_id');
+    if (error || typeof data !== 'string' || !data) return userId;
+    folders.set(userId, data);
+    return data;
+  }
+
   return {
     async upload(name, jpeg) {
       const { data: session } = await client.auth.getSession();
       const userId = session.session?.user.id;
       if (!userId || !navigator.onLine) return null;
-      // The bucket's policies only allow paths inside the user's own folder.
-      const path = `${userId}/${name}`;
+      const path = `${await folderFor(userId)}/${name}`;
       const { error } = await bucket().upload(path, jpeg, {
         contentType: 'image/jpeg',
         upsert: true,

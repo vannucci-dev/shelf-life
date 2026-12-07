@@ -15,7 +15,7 @@ export type ItemStatus = 'active' | 'consumed' | 'discarded';
 /** Fields every synced record carries (design §3, ADR-0002). */
 export interface SyncedRecord {
   id: string; // UUID, generated on device
-  owner_id: string; // user id in v1, household id later
+  owner_id: string; // "local" on the device; on the server, who added it (task 20)
   created_at: string;
   updated_at: string;
   deleted_at?: string; // soft delete for sync

@@ -136,12 +136,12 @@ Milestones:
   - Tested on the installed iPhone home-screen app as well as Safari and Android Chrome, since OAuth redirects in iOS standalone apps are the known weak spot.
   - _Req: 12.1–12.4_
 
-- [ ] **20. Households schema and migration**
+- [x] **20. Households schema and migration**
   - Migration for `households`, `household_members` (unique `user_id`) and `household_invites`, plus `household_id` on `items`, `user_product_overrides`, `saved_recipes` and `recipe_suggestions`.
-  - A trigger that gives every new user a household of their own, and a backfill that does the same for existing users and moves their rows and thumbnails (`thumbnails/<household>/…`) into it.
+  - A trigger that gives every new user a household of their own, and a backfill that does the same for existing users and moves their rows into it. New photos go to `thumbnails/<household>/…`; existing files stay put, and a member can read any file an item in their household points to, so no live files are moved.
   - RLS on shared tables through `private.my_household()`; `owner_id` on shared tables becomes nullable "added by" with `on delete set null`; deleting a household cascades.
-  - The sync engine swaps the placeholder household `local` like it does the owner, so nothing visible changes yet.
-  - Tests on plain Postgres: a member reads and writes their household's rows and nobody else's; the backfill leaves each existing user with the same rows.
+  - The server fills in `household_id` on insert and keeps it and "added by" fixed on client updates, so devices don't send a household yet and nothing visible changes. Overrides merge on `(household_id, barcode)`. Account deletion removes files only when the user was the household's last member.
+  - Tests: a member reads and writes their household's rows and nobody else's (`supabase/tests/database/households.test.sql`); the backfill leaves each existing user with the same rows (`supabase/upgrade-tests/`, plain Postgres in CI).
   - _Req: 11.1, 11.8, 8.3 · ADR-0007_
 
 - [ ] **21. Per-field merge sync**

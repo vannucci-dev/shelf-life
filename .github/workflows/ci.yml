@@ -59,3 +59,22 @@ jobs:
       # Starts only Postgres, with every migration in supabase/migrations applied.
       - run: supabase db start
       - run: supabase test db
+
+  database-upgrade:
+    name: Database upgrade (existing data, plain Postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - run: supabase/upgrade-tests/run.sh

@@ -2,9 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { deleteAccount, type AccountDeletionDeps, type StorageEntry } from './deleteAccount';
 
 const USER = '11111111-1111-4111-8111-111111111111';
+const HOUSEHOLD = '33333333-3333-4333-8333-333333333333';
 
 /** A fake bucket store: a map of full paths. Folders are implied by the paths. */
-function fakeDeps(paths: string[]) {
+function fakeDeps(
+  paths: string[],
+  household: { id: string; members: number } | null = { id: HOUSEHOLD, members: 1 },
+) {
   const files = new Set(paths);
   const calls: string[] = [];
   const deps: AccountDeletionDeps = {
@@ -23,6 +27,7 @@ function fakeDeps(paths: string[]) {
       calls.push(`remove ${bucket} ${removed.length}`);
       for (const p of removed) files.delete(`${bucket}:${p}`);
     }),
+    household: vi.fn(async () => household),
     deleteUser: vi.fn(async (id: string) => {
       calls.push(`deleteUser ${id}`);
     }),
@@ -43,6 +48,34 @@ describe('deleteAccount', () => {
 
     expect([...files]).toEqual(['thumbnails:22222222-2222-4222-8222-222222222222/keep.jpg']);
     expect(calls.at(-1)).toBe(`deleteUser ${USER}`);
+  });
+
+  it("also empties the household's folder when the user is its last member", async () => {
+    const { deps, files } = fakeDeps([
+      `thumbnails:${HOUSEHOLD}/a-thumb.jpg`,
+      `thumbnails:${HOUSEHOLD}/a.jpg`,
+      `thumbnails:${USER}/old-thumb.jpg`,
+    ]);
+
+    await expect(deleteAccount(deps, USER)).resolves.toEqual({ removedFiles: 3 });
+    expect(files.size).toBe(0);
+  });
+
+  it('keeps every file when others are still in the household', async () => {
+    const { deps, files, calls } = fakeDeps(
+      [`thumbnails:${HOUSEHOLD}/a-thumb.jpg`, `thumbnails:${USER}/old-thumb.jpg`],
+      { id: HOUSEHOLD, members: 2 },
+    );
+
+    await expect(deleteAccount(deps, USER)).resolves.toEqual({ removedFiles: 0 });
+    expect(files.size).toBe(2);
+    expect(calls).toEqual([`deleteUser ${USER}`]);
+  });
+
+  it('empties the user folder when they have no household', async () => {
+    const { deps, files } = fakeDeps([`thumbnails:${USER}/a.jpg`], null);
+    await expect(deleteAccount(deps, USER)).resolves.toEqual({ removedFiles: 1 });
+    expect(files.size).toBe(0);
   });
 
   it('pages through large folders', async () => {

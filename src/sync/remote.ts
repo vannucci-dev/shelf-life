@@ -6,7 +6,7 @@ import { SERVER_TABLES, type ServerRow } from './rows';
 /**
  * The server side of sync, behind a small interface so the engine can be
  * tested against an in-memory server. Row-level security scopes every call
- * to the signed-in user.
+ * to the signed-in user's household (settings to the user).
  */
 export interface SyncRemote {
   /** Inserts or updates rows. The server keeps the newer `updated_at` on conflict. */
@@ -43,9 +43,10 @@ export function createSupabaseRemote(client: SupabaseClient): SyncRemote {
   return {
     async push(table, rows) {
       if (rows.length === 0) return;
-      // Overrides are unique per barcode, and two devices can create one for the
-      // same barcode under different ids, so they merge on the barcode instead.
-      const onConflict = table === 'overrides' ? 'owner_id,barcode' : 'id';
+      // Overrides are unique per barcode in a household, and two devices can
+      // create one for the same barcode under different ids, so they merge on the
+      // barcode instead. The server fills in household_id (task 20).
+      const onConflict = table === 'overrides' ? 'household_id,barcode' : 'id';
       const { error } = await client
         .from(SERVER_TABLES[table])
         .upsert(rows as Record<string, unknown>[], { onConflict });
