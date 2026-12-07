@@ -2,7 +2,14 @@ import { vi } from 'vitest';
 import type { AuthService, AuthUser } from '../auth/authService';
 
 /** An in-memory AuthService. Accepts the code "123456" for any email that was sent one. */
-export function fakeAuth(initial: AuthUser | null = null, { emailHasCode = true } = {}) {
+export function fakeAuth(
+  initial: AuthUser | null = null,
+  {
+    emailHasCode = true,
+    google = false,
+    redirectError = null as string | null,
+  }: { emailHasCode?: boolean; google?: boolean; redirectError?: string | null } = {},
+) {
   let user = initial;
   const listeners = new Set<(user: AuthUser | null) => void>();
   const sent = new Set<string>();
@@ -27,6 +34,9 @@ export function fakeAuth(initial: AuthUser | null = null, { emailHasCode = true 
       set(next);
       return next;
     }),
+    googleAvailable: vi.fn(async () => google),
+    signInWithGoogle: vi.fn(async (returnTo: string) => void returnTo),
+    redirectError: vi.fn(async () => redirectError),
     signOut: vi.fn(async () => set(null)),
     deleteAccount: vi.fn(async () => set(null)),
   } satisfies AuthService;

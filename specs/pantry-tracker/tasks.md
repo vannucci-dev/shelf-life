@@ -129,7 +129,7 @@ Milestones:
 
 ## M6: Shared households
 
-- [ ] **19. Sign in with Google**
+- [x] **19. Sign in with Google**
   - Other people can't get a sign-in email yet (OQ-9), and Lorenzo wants to stay on free tiers with no custom domain, so add Google sign-in through Supabase Auth. Apple is left out (it needs a paid Apple Developer account).
   - One-off setup by Lorenzo, with step-by-step instructions in the PR: a Google Cloud OAuth client (web) whose redirect URI is the Supabase callback, and the client id and secret saved as GitHub secrets. `supabase-auth-config.yml` turns the Google provider on with them.
   - A "Continue with Google" button above the email form, using the redirect flow with PKCE (no popup). The email code stays for Lorenzo.

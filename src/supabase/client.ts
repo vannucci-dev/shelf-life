@@ -14,7 +14,15 @@ export function getSupabaseClient(): SupabaseClient | null {
   client =
     url && key
       ? createClient(url, key, {
-          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+          auth: {
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: true,
+            // Google sign-in returns with a one-time code that only this device can
+            // redeem (task 19). Magic links use it too, so a link opens on the device
+            // that asked for it; the 6-digit code works anywhere.
+            flowType: 'pkce',
+          },
         })
       : null;
   return client;

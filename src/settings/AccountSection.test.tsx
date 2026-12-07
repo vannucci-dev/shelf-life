@@ -147,4 +147,40 @@ describe('Account settings when sign-in emails have no code', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use a different email' }));
     expect(screen.getByLabelText('Email')).toBeInTheDocument();
   });
+
+  describe('Google sign-in (task 19, Req 12)', () => {
+    it('is not offered until the provider is switched on', async () => {
+      openSettings(fakeAuth());
+      expect(await screen.findByLabelText('Email')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Continue with Google' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers Google above the email form and returns to this page', async () => {
+      const auth = fakeAuth(null, { google: true });
+      openSettings(auth);
+      fireEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
+      expect(auth.signInWithGoogle).toHaveBeenCalledWith('/settings');
+      expect(await screen.findByRole('button', { name: 'Opening Google…' })).toBeDisabled();
+      // The email code is still there for anyone without Google.
+      expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeInTheDocument();
+    });
+
+    it('shows why the last Google sign-in failed', async () => {
+      openSettings(
+        fakeAuth(null, { google: true, redirectError: 'Google sign-in was cancelled.' }),
+      );
+      expect(await screen.findByRole('alert')).toHaveTextContent('Google sign-in was cancelled.');
+    });
+
+    it('lets the person try again if leaving for Google fails', async () => {
+      const auth = fakeAuth(null, { google: true });
+      auth.signInWithGoogle.mockRejectedValueOnce(new Error('Could not reach the server.'));
+      openSettings(auth);
+      fireEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach the server.');
+      expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
+    });
+  });
 });
