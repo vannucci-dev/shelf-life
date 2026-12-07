@@ -1,0 +1,19 @@
+import { expect, test } from '@playwright/test';
+
+// E2E builds have no backend, so this covers navigation, layout and the
+// no-service message. The search itself is covered by unit tests with a fake.
+test('Recipes opens from the nav, and the nav still fits on a phone', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Recipes' }).click();
+  await expect(page).toHaveURL(/\/recipes$/);
+  await expect(page.getByRole('heading', { name: 'Recipes' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Ideas' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText(/need the online service/)).toBeVisible();
+
+  const nav = page.getByRole('navigation', { name: 'Views' });
+  const overflow = await nav.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+
+  await page.getByRole('tab', { name: 'Saved (0)' }).click();
+  await expect(page.getByText('No saved recipes yet.')).toBeVisible();
+});

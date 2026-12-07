@@ -443,3 +443,63 @@ describe('clearAll', () => {
     expect(await db.overrides.count()).toBe(0);
   });
 });
+
+describe('recipes', () => {
+  const pie = {
+    title: '  Spinach and feta pie ',
+    ingredients: [{ name: 'spinach', quantity: '200 g' }, { name: 'feta' }],
+    steps: [],
+    minutes: 60,
+    tags: ['vegetarian'],
+    source: 'url' as const,
+    source_url: 'https://www.bbcgoodfood.com/recipes/spinach-feta-pie',
+  };
+
+  it('saves a favourite and queues it for sync (Req 10.7)', async () => {
+    const saved = await repo.recipes.save(pie);
+    expect(saved).toEqual({
+      ...pie,
+      title: 'Spinach and feta pie',
+      id: 'id-1',
+      owner_id: 'user-1',
+      created_at: clock,
+      updated_at: clock,
+    });
+    expect(await repo.recipes.list()).toEqual([saved]);
+    expect(await outboxKeys()).toEqual(['recipes:id-1']);
+  });
+
+  it('keeps one copy when the same title is saved twice', async () => {
+    const first = await repo.recipes.save(pie);
+    const again = await repo.recipes.save({ ...pie, title: 'SPINACH AND FETA PIE' });
+    expect(again).toEqual(first);
+    expect(await repo.recipes.list()).toHaveLength(1);
+    expect(await repo.recipes.findByTitle('spinach and feta pie')).toEqual(first);
+  });
+
+  it('removes with a soft delete that syncs', async () => {
+    const saved = await repo.recipes.save(pie);
+    clock = '2026-12-01T11:00:00.000Z';
+    await repo.recipes.remove(saved.id);
+    expect(await repo.recipes.list()).toEqual([]);
+    expect(await db.recipes.get(saved.id)).toMatchObject({ deleted_at: clock, updated_at: clock });
+    await expect(repo.recipes.remove(saved.id)).rejects.toMatchObject({ code: 'not_found' });
+  });
+
+  it('refuses a recipe without a title or with a bad time', async () => {
+    await expect(repo.recipes.save({ ...pie, title: ' ' })).rejects.toBeInstanceOf(RepositoryError);
+    await expect(repo.recipes.save({ ...pie, minutes: 0 })).rejects.toBeInstanceOf(RepositoryError);
+  });
+
+  it('lists newest first and is cleared with everything else', async () => {
+    await repo.recipes.save(pie);
+    clock = '2026-12-02T10:00:00.000Z';
+    await repo.recipes.save({ ...pie, title: 'Shakshuka' });
+    expect((await repo.recipes.list()).map((r) => r.title)).toEqual([
+      'Shakshuka',
+      'Spinach and feta pie',
+    ]);
+    await repo.clearAll();
+    expect(await db.recipes.count()).toBe(0);
+  });
+});

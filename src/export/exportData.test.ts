@@ -80,7 +80,25 @@ describe('toJsonExport', () => {
       exported_at: '2026-12-01T19:00:00.000Z',
       settings: { ...DEFAULT_SETTINGS },
       items: [milk],
+      saved_recipes: [],
     });
+  });
+
+  it('includes saved recipes', () => {
+    const recipe = {
+      id: 'r1',
+      owner_id: 'local',
+      created_at: '2026-12-01T10:00:00.000Z',
+      updated_at: '2026-12-01T10:00:00.000Z',
+      title: 'Tomato soup',
+      ingredients: [{ name: 'tomatoes', quantity: '6' }],
+      steps: [],
+      tags: ['soup'],
+      source: 'url' as const,
+      source_url: 'https://www.bbcgoodfood.com/recipes/tomato-soup',
+    };
+    const parsed = JSON.parse(toJsonExport([], DEFAULT_SETTINGS, '2026-12-01T19:00:00Z', [recipe]));
+    expect(parsed.saved_recipes).toEqual([recipe]);
   });
 });
 

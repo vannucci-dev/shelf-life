@@ -277,4 +277,35 @@ describe('sync engine', () => {
     expect((await phone.sync()).pushed).toBe(2);
     expect(server.tables.items.size).toBe(2);
   });
+
+  it('syncs saved recipes, including removing one (Req 10.7)', async () => {
+    const server = new FakeSyncServer();
+    const phone = device(server);
+    const laptop = device(server);
+
+    const pie = await phone.repo.recipes.save({
+      title: 'Spinach and feta pie',
+      ingredients: [{ name: 'spinach', quantity: '200 g' }, { name: 'feta' }],
+      steps: [],
+      minutes: 60,
+      tags: ['vegetarian'],
+      source: 'url',
+      source_url: 'https://www.bbcgoodfood.com/recipes/spinach-feta-pie',
+    });
+    expect(await phone.sync()).toMatchObject({ pushed: 1, rejected: 0 });
+    expect(server.row('recipes', pie.id)).toMatchObject({
+      owner_id: USER,
+      title: 'Spinach and feta pie',
+      source: 'url',
+    });
+
+    await laptop.sync();
+    expect(await laptop.repo.recipes.list()).toEqual([pie]);
+
+    laptop.time.advance(1000);
+    await laptop.repo.recipes.remove(pie.id);
+    await laptop.sync();
+    await phone.sync();
+    expect(await phone.repo.recipes.list()).toEqual([]);
+  });
 });

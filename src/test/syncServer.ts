@@ -17,6 +17,7 @@ export class FakeSyncServer {
     items: new Map(),
     settings: new Map(),
     overrides: new Map(),
+    recipes: new Map(),
   };
   /** While true, every call fails like a dropped connection. */
   offline = false;

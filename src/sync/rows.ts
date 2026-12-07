@@ -24,6 +24,7 @@ export const SERVER_TABLES: Readonly<Record<SyncedTable, string>> = {
   items: 'items',
   settings: 'settings',
   overrides: 'user_product_overrides',
+  recipes: 'saved_recipes',
 };
 
 const RECORD_COLUMNS = ['id', 'owner_id', 'created_at', 'updated_at', 'deleted_at'] as const;
@@ -62,6 +63,16 @@ export const SERVER_COLUMNS: Readonly<Record<SyncedTable, readonly string[]>> = 
     'keep_photos',
   ],
   overrides: [...RECORD_COLUMNS, 'barcode', 'name', 'category', 'default_location'],
+  recipes: [
+    ...RECORD_COLUMNS,
+    'title',
+    'ingredients',
+    'steps',
+    'minutes',
+    'tags',
+    'source',
+    'source_url',
+  ],
 };
 
 const TIMESTAMP_COLUMNS = new Set(['created_at', 'updated_at', 'deleted_at', 'finished_at']);

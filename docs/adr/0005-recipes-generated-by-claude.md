@@ -1,6 +1,6 @@
 # 0005: Generate recipe suggestions with Claude
 
-- Status: Accepted
+- Status: Superseded by [0006](0006-recipes-from-real-sources.md) on 2026-12-07
 - Date: 2026-11-26
 
 ## Context

@@ -15,7 +15,7 @@ function parseDays(text: string): number | null {
 
 /**
  * App settings and data export (task 7): the expiring-soon window (Req 3.1),
- * dietary preferences for recipes later, keeping original photos (Req 8.2),
+ * dietary preferences for recipes, keeping original photos (Req 8.2),
  * CSV / JSON export generated on the device (Req 7.4), the account (task 8) and
  * daily reminders (task 14, Req 5.2).
  * Every change saves straight away; there is no Save button.
@@ -62,12 +62,16 @@ export function SettingsScreen() {
   async function exportAs(format: 'csv' | 'json') {
     setError('');
     try {
-      const [items, current] = await Promise.all([repo.items.listAll(), repo.settings.get()]);
+      const [items, current, recipes] = await Promise.all([
+        repo.items.listAll(),
+        repo.settings.get(),
+        repo.recipes.list(),
+      ]);
       const name = exportFileName(toLocalIsoDate(), format);
       if (format === 'csv') downloadFile(itemsToCsv(items), name, 'text/csv;charset=utf-8');
       else
         downloadFile(
-          toJsonExport(items, current, new Date().toISOString()),
+          toJsonExport(items, current, new Date().toISOString(), recipes),
           name,
           'application/json',
         );
@@ -120,7 +124,7 @@ export function SettingsScreen() {
 
       <section className="settings-section" aria-labelledby="settings-dietary">
         <h3 id="settings-dietary">Dietary preferences</h3>
-        <p className="muted">Recipe suggestions will follow these once they arrive.</p>
+        <p className="muted">Recipe suggestions follow these.</p>
         <div className="check-list">
           {DIETARY_OPTIONS.map((option) => (
             <label key={option.id} className="check">
