@@ -67,7 +67,7 @@ jobs:
           umask 077
           node .github/scripts/vapid-keys.mjs > "$RUNNER_TEMP/vapid.env"
           while IFS='=' read -r _ value; do echo "::add-mask::$value"; done < "$RUNNER_TEMP/vapid.env"
-          supabase secrets set --env-file "$RUNNER_TEMP/vapid.env"
+          supabase secrets set --env-file "$RUNNER_TEMP/vapid.env" --yes
           rm -f "$RUNNER_TEMP/vapid.env"
           echo "Created VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY." >> "$GITHUB_STEP_SUMMARY"
       - name: Apply migrations
