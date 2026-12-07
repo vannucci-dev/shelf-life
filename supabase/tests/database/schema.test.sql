@@ -105,11 +105,15 @@ select ok(
    from public.items where id = 'aaaaaaaa-0000-4000-8000-000000000001'),
   'the server restamps synced_at on every applied write');
 
-select throws_ok($$
-  update public.items set owner_id = '22222222-2222-4222-8222-222222222222',
-    updated_at = '2026-12-01T12:00:00Z'
-  where id = 'aaaaaaaa-0000-4000-8000-000000000001'
-$$, '42501', null, 'a user cannot hand a row to someone else');
+-- Since task 20 owner_id means "added by" and a client update can't change it.
+update public.items set owner_id = '22222222-2222-4222-8222-222222222222',
+  updated_at = '2026-12-01T12:00:00Z'
+where id = 'aaaaaaaa-0000-4000-8000-000000000001';
+
+select is(
+  (select owner_id from public.items where id = 'aaaaaaaa-0000-4000-8000-000000000001'),
+  '11111111-1111-4111-8111-111111111111'::uuid,
+  'a user cannot hand a row to someone else');
 
 -- Upserts shaped like the sync engine's pushes (task 9) ---------------------
 
@@ -182,7 +186,8 @@ select is(
   (select count(*)::int from storage.buckets where id = 'thumbnails' and not public), 1,
   'a private thumbnails bucket exists');
 
--- Deleting the auth user removes every row they own (Req 8.3) ----------------
+-- Deleting the auth user removes every row they own (Req 8.3): as the last
+-- member of their household, the household goes and takes the rows with it.
 
 delete from auth.users where id = '11111111-1111-4111-8111-111111111111';
 

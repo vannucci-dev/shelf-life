@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { bigPhoto } from '../testPhoto';
-import { fakeBackend, USER } from './fakeBackend';
+import { fakeBackend, HOUSEHOLD_ID } from './fakeBackend';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -78,7 +78,7 @@ test('a photo is read into drafts, a doubtful one is fixed, and both are added',
   const jpeg = Buffer.from(body.image, 'base64');
   expect(jpeg.subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]));
   expect(backend.uploads).toEqual([
-    expect.stringMatching(new RegExp(`^${USER.id}/.+-thumb\\.jpg$`)),
+    expect.stringMatching(new RegExp(`^${HOUSEHOLD_ID}/.+-thumb\\.jpg$`)),
   ]);
 });
 

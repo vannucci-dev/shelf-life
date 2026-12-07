@@ -27,6 +27,9 @@ export const USER = {
   email: 'cook@example.com',
 };
 
+/** The signed-in user's household (task 20), answered by `rpc/my_household_id`. */
+export const HOUSEHOLD_ID = '0b7e3d4a-2f5c-4c1e-8d9a-6a1b2c3d4e5f';
+
 type Row = Record<string, unknown> & { id: string; synced_at?: string };
 
 export interface FunctionCall {
@@ -234,7 +237,7 @@ export async function fakeBackend(
     const rest = path.match(/^\/rest\/v1\/(rpc\/)?([a-z_]+)$/);
     if (rest) {
       const [, rpc, name] = rest;
-      if (rpc) return json(route, 200, null);
+      if (rpc) return json(route, 200, name === 'my_household_id' ? HOUSEHOLD_ID : null);
       const t = table(name!);
       if (request.method() === 'POST') {
         const rows = bodyOf(request) as Row[];
