@@ -16,7 +16,7 @@ create function pg_temp.act_as(uid uuid) returns void language sql as $$
 $$;
 
 select ok(
-  not has_function_privilege('anon', 'public.save_push_subscription(text, text, text, text)', 'execute'),
+  not has_function_privilege('anon', 'public.save_push_subscription(text, text, text, text, text)', 'execute'),
   'signed-out clients cannot save a subscription');
 
 select pg_temp.act_as('55555555-5555-4555-8555-555555555555');

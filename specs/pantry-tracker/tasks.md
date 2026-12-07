@@ -103,7 +103,7 @@ Milestones:
   - iOS: show "Add to Home Screen" guidance when push isn't available.
   - _Req: 5.2_
 
-- [ ] **15. Daily digest**
+- [x] **15. Daily digest**
   - A cron job every 15 minutes picks users whose `digest_time` falls in that window and sends one push listing items that are expiring soon or expired. Nothing is sent when the list is empty.
   - Tapping the notification deep-links to `/use-soon`.
   - _Req: 5.1–5.3_

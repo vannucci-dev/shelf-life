@@ -14,6 +14,15 @@ export interface PushRemote {
   sendTest(): Promise<{ sent: number; failed: number }>;
 }
 
+/** The device's IANA time zone, e.g. "Europe/London", if the browser knows it. */
+export function deviceTimeZone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+}
+
 const keyResponse = z.object({ publicKey: z.string().min(80) });
 const testResponse = z.object({ sent: z.number(), failed: z.number() });
 
@@ -49,6 +58,8 @@ export function createSupabasePushRemote(client: SupabaseClient): PushRemote {
         p_p256dh: subscription.p256dh,
         p_auth: subscription.auth,
         p_user_agent: navigator.userAgent,
+        // The daily digest goes out at the chosen time in this zone (task 15).
+        p_time_zone: deviceTimeZone(),
       });
       if (error) throw new Error('Could not save this device for notifications');
     },
