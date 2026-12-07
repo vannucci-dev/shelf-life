@@ -1,4 +1,4 @@
-/** Choices for the dietary placeholder. Recipes (task 16) will read them (Req 10.4). */
+/** Dietary preferences. Recipe suggestions use them as default filters (Req 10.4). */
 export const DIETARY_OPTIONS = [
   { id: 'vegetarian', label: 'Vegetarian' },
   { id: 'vegan', label: 'Vegan' },

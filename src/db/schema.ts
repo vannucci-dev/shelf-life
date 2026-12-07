@@ -1,5 +1,12 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Item, Product, Settings, SyncedRecord, UserProductOverride } from '../domain';
+import type {
+  Item,
+  Product,
+  SavedRecipe,
+  Settings,
+  SyncedRecord,
+  UserProductOverride,
+} from '../domain';
 
 /**
  * IndexedDB schema (design §3 and §5, ADR-0002).
@@ -13,7 +20,7 @@ import type { Item, Product, Settings, SyncedRecord, UserProductOverride } from 
 export type StoredSettings = Settings & SyncedRecord;
 
 /** Tables whose rows sync to Supabase through the outbox. `products` is a server-owned cache. */
-export const SYNCED_TABLES = ['items', 'settings', 'overrides'] as const;
+export const SYNCED_TABLES = ['items', 'settings', 'overrides', 'recipes'] as const;
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
 
 /**
@@ -46,6 +53,7 @@ export class ShelfLifeDB extends Dexie {
   settings!: EntityTable<StoredSettings, 'id'>;
   products!: EntityTable<Product, 'barcode'>;
   overrides!: EntityTable<UserProductOverride, 'id'>;
+  recipes!: EntityTable<SavedRecipe, 'id'>;
   outbox!: EntityTable<OutboxEntry, 'key'>;
   sync_state!: EntityTable<SyncStateEntry, 'key'>;
 
@@ -60,5 +68,7 @@ export class ShelfLifeDB extends Dexie {
       outbox: 'key, queued_at',
     });
     this.version(2).stores({ sync_state: 'key' });
+    // Favourite recipes (task 16).
+    this.version(3).stores({ recipes: 'id, owner_id, updated_at' });
   }
 }

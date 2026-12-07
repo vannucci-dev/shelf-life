@@ -81,3 +81,14 @@ export interface UserProductOverride extends SyncedRecord {
   category?: string;
   default_location?: Location;
 }
+
+/** A favourite recipe (design §3, Req 10.7). Synced, so it carries the record fields. */
+export interface SavedRecipe extends SyncedRecord {
+  title: string;
+  ingredients: { name: string; quantity?: string }[];
+  steps: string[];
+  minutes?: number;
+  tags: string[];
+  source: 'ai_generated' | 'url';
+  source_url?: string;
+}

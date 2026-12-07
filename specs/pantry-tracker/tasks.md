@@ -108,11 +108,11 @@ Milestones:
   - Tapping the notification deep-links to `/use-soon`.
   - _Req: 5.1–5.3_
 
-- [ ] **16. Recipe suggestions**
-  - Edge function `POST /recipes`. It builds a compact inventory, calls Claude with structured JSON output, and re-ranks the results: expiring items used, then fewest missing ingredients, then cooking time. Staples count as always available.
+- [x] **16. Recipe suggestions**
+  - Edge function `POST /recipes`. It sends a compact inventory to Claude with web search and fetch on trusted recipe sites, keeps only recipes whose page it really found, and re-ranks them: expiring items used, then fewest missing ingredients, then cooking time. Staples count as always available.
   - The result is cached per inventory snapshot and filter set.
-  - UI: recipe cards showing have / missing / expiring ingredients, filters (time, diet, only what I have), an "AI-generated" label, and save to favourites.
-  - _Req: 10.1–10.5, 10.7, 10.9 · ADR-0005_
+  - UI: recipe cards showing the source site and link, have / missing / expiring ingredients, filters (time, diet, only what I have), and save to favourites.
+  - _Req: 10.1–10.5, 10.7, 10.9 · ADR-0006_
 
 - [ ] **17. "Cooked it" and digest recipe**
   - "Cooked it" opens a checklist of the ingredients used, with suggested quantity decreases, applied through the repository layer.

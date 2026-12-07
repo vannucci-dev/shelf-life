@@ -22,6 +22,8 @@ import {
   type ExtractRemote,
   type PhotoStore,
 } from './photo/remote.ts';
+import { RecipesScreen } from './recipes/RecipesScreen.tsx';
+import { getRecipesRemote, type RecipesRemote } from './recipes/remote.ts';
 import { primeScanFeedback } from './scanner/feedback.ts';
 import { ScannerScreen } from './scanner/ScannerScreen.tsx';
 import { SearchScreen } from './search/SearchScreen.tsx';
@@ -40,6 +42,7 @@ const VIEWS: readonly { route: Route; label: string }[] = [
   { route: 'inventory', label: 'Inventory' },
   { route: 'use-soon', label: 'Use soon' },
   { route: 'search', label: 'Search' },
+  { route: 'recipes', label: 'Recipes' },
   { route: 'settings', label: 'Settings' },
 ];
 
@@ -61,11 +64,13 @@ interface Props {
   extract?: ExtractRemote | null;
   /** Defaults to the app-wide photo store. Tests pass a fake, or `null` for no backend. */
   photos?: PhotoStore | null;
+  /** Defaults to the app-wide recipe suggestions. Tests pass a fake, or `null` for no backend. */
+  recipes?: RecipesRemote | null;
   /** Defaults to the browser and the app-wide push remote. Tests pass fakes. */
   push?: Push;
 }
 
-export function App({ repository, auth, sync, barcode, extract, photos, push }: Props) {
+export function App({ repository, auth, sync, barcode, extract, photos, recipes, push }: Props) {
   const online = useOnlineStatus();
   const [route, navigate] = useRoute();
   const [selected, setSelected] = useState<Location>('fridge');
@@ -185,6 +190,13 @@ export function App({ repository, auth, sync, barcode, extract, photos, push }: 
                     Settings
                   </h2>
                   <SettingsScreen />
+                </main>
+              ) : route === 'recipes' ? (
+                <main aria-labelledby="recipes-heading">
+                  <h2 id="recipes-heading" className="view-heading">
+                    Recipes
+                  </h2>
+                  <RecipesScreen remote={recipes === undefined ? getRecipesRemote() : recipes} />
                 </main>
               ) : route === 'search' ? (
                 <main aria-labelledby="search-heading">

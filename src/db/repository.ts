@@ -8,6 +8,7 @@ import {
   type Item,
   type Location,
   type Product,
+  type SavedRecipe,
   type Settings,
   type ShelfLifeRule,
   type SyncedRecord,
@@ -70,6 +71,9 @@ export type ItemPatch = {
 
 export type OverrideInput = Pick<UserProductOverride, 'barcode'> &
   Partial<Pick<UserProductOverride, 'name' | 'category' | 'default_location'>>;
+
+/** A recipe to save as a favourite (Req 10.7). Ids, owner and timestamps are managed here. */
+export type NewSavedRecipe = Omit<SavedRecipe, keyof SyncedRecord>;
 
 export interface RepositoryOptions {
   ownerId: string;
@@ -297,6 +301,68 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
     },
   };
 
+  /** Favourite recipes (Req 10.7). Synced like items; removal is a soft delete. */
+  const recipes = {
+    /**
+     * Saves a recipe. A recipe with the same title (ignoring case) that is
+     * already saved is returned as it is, so tapping Save twice keeps one copy.
+     */
+    async save(input: NewSavedRecipe): Promise<SavedRecipe> {
+      const title = input.title?.trim();
+      if (!title) throw new RepositoryError('Title is required', 'invalid');
+      if (input.source !== 'ai_generated' && input.source !== 'url') {
+        throw new RepositoryError(`Unknown recipe source "${String(input.source)}"`, 'invalid');
+      }
+      if (input.minutes !== undefined && (!Number.isInteger(input.minutes) || input.minutes <= 0)) {
+        throw new RepositoryError('Minutes must be a whole number above 0', 'invalid');
+      }
+      return db.transaction('rw', db.recipes, db.outbox, async () => {
+        const existing = await recipes.findByTitle(title);
+        if (existing) return existing;
+        const at = stamp();
+        const recipe: SavedRecipe = stripUndefined({
+          ...input,
+          title,
+          ingredients: input.ingredients.map((i) => stripUndefined({ ...i })),
+          steps: [...input.steps],
+          tags: [...input.tags],
+          id: newId(),
+          owner_id: ownerId,
+          created_at: at,
+          updated_at: at,
+        });
+        await db.recipes.add(recipe);
+        await enqueue('recipes', recipe.id, at);
+        return recipe;
+      });
+    },
+
+    async remove(id: string): Promise<void> {
+      await db.transaction('rw', db.recipes, db.outbox, async () => {
+        const current = await db.recipes.get(id);
+        if (!current || current.owner_id !== ownerId || current.deleted_at) {
+          throw new RepositoryError(`Recipe ${id} not found`, 'not_found');
+        }
+        const at = stamp(current.updated_at);
+        await db.recipes.put({ ...current, updated_at: at, deleted_at: at });
+        await enqueue('recipes', id, at);
+      });
+    },
+
+    /** Saved recipes, newest first. */
+    async list(): Promise<SavedRecipe[]> {
+      const rows = await db.recipes.where('owner_id').equals(ownerId).toArray();
+      return rows
+        .filter((r) => !r.deleted_at)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    },
+
+    async findByTitle(title: string): Promise<SavedRecipe | undefined> {
+      const key = title.trim().toLowerCase();
+      return (await recipes.list()).find((r) => r.title.toLowerCase() === key);
+    },
+  };
+
   /** Local cache of the shared barcode table. Server-owned, so it is not queued for sync. */
   const products = {
     get(barcode: string): Promise<Product | undefined> {
@@ -382,6 +448,8 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
             await db.items.put(item);
           } else if (table === 'settings') {
             await db.settings.put(record as StoredSettings);
+          } else if (table === 'recipes') {
+            await db.recipes.put(record as SavedRecipe);
           } else {
             await db.overrides.put(record as UserProductOverride);
           }
@@ -411,7 +479,7 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
     async linkAccount(accountId: string): Promise<boolean> {
       return db.transaction(
         'rw',
-        [db.items, db.settings, db.overrides, db.outbox, db.sync_state],
+        [db.items, db.settings, db.overrides, db.recipes, db.outbox, db.sync_state],
         async () => {
           const linked = (await db.sync_state.get('account'))?.value;
           if (linked === accountId) return false;
@@ -421,6 +489,7 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
               db.items.clear(),
               db.settings.clear(),
               db.overrides.clear(),
+              db.recipes.clear(),
               db.outbox.clear(),
               db.sync_state.clear(),
             ]);
@@ -439,12 +508,13 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
   async function clearAll(): Promise<void> {
     await db.transaction(
       'rw',
-      [db.items, db.settings, db.overrides, db.products, db.outbox, db.sync_state],
+      [db.items, db.settings, db.overrides, db.recipes, db.products, db.outbox, db.sync_state],
       () =>
         Promise.all([
           db.items.clear(),
           db.settings.clear(),
           db.overrides.clear(),
+          db.recipes.clear(),
           db.products.clear(),
           db.outbox.clear(),
           db.sync_state.clear(),
@@ -466,7 +536,7 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
     return () => subscription.unsubscribe();
   }
 
-  return { ownerId, items, settings, overrides, products, outbox, sync, watch, clearAll };
+  return { ownerId, items, settings, overrides, recipes, products, outbox, sync, watch, clearAll };
 }
 
 export type Repository = ReturnType<typeof createRepository>;

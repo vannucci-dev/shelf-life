@@ -1,4 +1,4 @@
-import type { Item, Settings } from '../domain';
+import type { Item, SavedRecipe, Settings } from '../domain';
 
 /**
  * Client-side export of the user's data (Req 7.4, design §5). Pure functions, so
@@ -56,6 +56,7 @@ export interface JsonExport {
   exported_at: string;
   settings: Settings;
   items: Item[];
+  saved_recipes: SavedRecipe[];
 }
 
 /** Everything the user owns, as pretty-printed JSON. Suitable for a future import. */
@@ -63,6 +64,7 @@ export function toJsonExport(
   items: readonly Item[],
   settings: Settings,
   exportedAt: string,
+  savedRecipes: readonly SavedRecipe[] = [],
 ): string {
   const data: JsonExport = {
     app: 'shelf-life',
@@ -70,6 +72,7 @@ export function toJsonExport(
     exported_at: exportedAt,
     settings,
     items: [...items],
+    saved_recipes: [...savedRecipes],
   };
   return `${JSON.stringify(data, null, 2)}\n`;
 }

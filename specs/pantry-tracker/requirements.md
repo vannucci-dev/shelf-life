@@ -134,7 +134,7 @@ The app helps a person (or household) know what food they have across three stor
 6. WHEN the user marks a recipe as cooked THE SYSTEM SHALL offer to decrease or remove the ingredients used from the inventory.
 7. THE SYSTEM SHALL let the user save favourite recipes.
 8. WHEN the "Use soon" digest (Requirement 5) lists items THE SYSTEM SHALL include one recipe idea that uses them, if one is available.
-9. IF a recipe is generated rather than taken from a recipe source THEN THE SYSTEM SHALL label it as AI-generated.
+9. THE SYSTEM SHALL suggest only recipes published on a recipe source (such as a cooking website), and SHALL show and link to that source for each one. It SHALL NOT present recipes written by AI.
 
 ---
 

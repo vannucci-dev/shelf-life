@@ -35,7 +35,7 @@ A mobile-first **Progressive Web App** (installable from the browser on iOS and 
 | Photo extraction | Claude vision via `/extract` | Best accuracy on product names and printed dates. ([ADR-0003](../../docs/adr/0003-claude-vision-for-extraction.md)) |
 | Barcode scan | `BarcodeDetector` API where available, `zxing-wasm` fallback | On-device, works offline. |
 | Barcode lookup | Open Food Facts API, cached in our `products` table | Free, open, good EU/UK coverage. ([ADR-0004](../../docs/adr/0004-barcode-lookup-open-food-facts.md)) |
-| Recipes | Claude via `/recipes`, structured JSON output | Works directly from the inventory, honours filters. ([ADR-0005](../../docs/adr/0005-recipes-generated-by-claude.md)) |
+| Recipes | Claude via `/recipes` with web search and fetch on trusted recipe sites | Real published recipes with their source, matched to the inventory, honours filters. ([ADR-0006](../../docs/adr/0006-recipes-from-real-sources.md)) |
 | Notifications | Web Push (VAPID) | Supported on Android and on iOS 16.4+ for installed PWAs. |
 
 ## 3. Data model
@@ -124,14 +124,14 @@ Failure or timeout (10 s budget) falls back to the manual form, with the photo s
 5. Expiry prompt: "Snap the date" (a targeted `/extract` call that reads only the date), "Estimate" or "Skip".
 
 ### 4.3 Recipe suggestions (Req 10)
-1. The client sends a compact inventory to `POST /recipes`: name, category, quantity, location and days-to-expiry for active items, plus the filters and dietary settings.
-2. Claude returns structured JSON with 5 recipes. Each has `uses_items[]` (inventory ids), `missing[]`, `minutes`, `steps[]` and `uses_expiring_count`.
-3. The server re-ranks them: expiring items used first, then fewest missing ingredients, then time. Staples (salt, pepper, oil, water) are always treated as available (Req 10.5).
-4. "Cooked it" opens a checklist of `uses_items` with suggested quantity decreases (Req 10.6).
-5. All results are labelled "AI-generated" (Req 10.9). Recipes from a URL are a later extension.
+1. The client sends a compact inventory to `POST /recipes`: name, category, quantity, location, days-to-expiry and whether it is expiring or opened, for active items (items past a use-by date are left out), plus the filters (time, diet from settings, "only what I have").
+2. The server answers from its cache when the same inventory snapshot and filters were searched in the last 3 days. Otherwise it claims a rate-limit slot and asks Claude, with web search and web fetch limited to trusted recipe sites, for 5 published recipes. Claude reports each through a strict `submit_recipes` tool: title, URL, minutes, servings, ingredients matched to inventory items, and a one-line summary.
+3. The server drops any recipe whose URL is not on an allowed site or did not come back from a search or fetch in that call. It derives `uses_items[]`, `missing[]`, `expiring_items[]` and `uses_expiring_count`, then ranks: expiring items used first, then fewest missing ingredients, then time. Staples (salt, pepper, oil, water) are always treated as available (Req 10.5).
+4. Each card shows the source site and links to the page for the method (Req 10.9); ingredients show have / missing / staple and "use soon" (Req 10.3). Saving keeps the title, ingredients, time and link (Req 10.7).
+5. "Cooked it" opens a checklist of `uses_items` with suggested quantity decreases (Req 10.6).
 
 ### 4.4 Daily digest (Req 5)
-A cron job runs every 15 minutes and selects users whose `digest_time` falls in that window. It computes items in the expiring soon or expired state and, if there are any, sends one Web Push. The digest can include one recipe idea taken from a cached `/recipes` call (Req 10.8). Tapping the notification opens `/use-soon`.
+A cron job runs every 15 minutes and selects users whose `digest_time` falls in that window. It computes items in the expiring soon or expired state and, if there are any, sends one Web Push. The digest can include one recipe idea taken from the newest cached `/recipes` answer (Req 10.8). Tapping the notification opens `/use-soon`.
 
 ## 5. Offline and sync (Req 7)
 

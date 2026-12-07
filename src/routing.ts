@@ -6,12 +6,13 @@ import { useCallback, useSyncExternalStore } from 'react';
  * navigate fallback serves the app shell for both.
  */
 export type Route =
-  'inventory' | 'use-soon' | 'search' | 'settings' | 'scan' | 'scan-review' | 'photo';
+  'inventory' | 'use-soon' | 'search' | 'recipes' | 'settings' | 'scan' | 'scan-review' | 'photo';
 
 export const ROUTE_PATHS: Readonly<Record<Route, string>> = {
   inventory: '/',
   'use-soon': '/use-soon',
   search: '/search',
+  recipes: '/recipes',
   settings: '/settings',
   scan: '/scan',
   'scan-review': '/scan/review',

@@ -11,6 +11,7 @@ export type {
   FinishReason,
   ItemPatch,
   NewItem,
+  NewSavedRecipe,
   OverrideInput,
   PendingChange,
   Repository,

@@ -54,6 +54,7 @@ Everything server-side lives in [`supabase/`](supabase/):
 | `tests/database/` | pgTAP tests for RLS, last-write-wins and account-deletion cascades (`supabase test db`, run in CI) |
 | `functions/delete-account/` | Edge function that deletes the caller's stored files, then their account (Req 8.3) |
 | `functions/extract/` | Edge function that reads products, or just a printed date, from a photo with Claude vision, with a per-user rate limit (Req 2, ADR-0003). Its accuracy is checked with [`eval/`](eval/README.md) |
+| `functions/recipes/` | Edge function that finds real recipes on trusted cooking sites for what's in the inventory, with Claude's web search, verifies every link, ranks expiring items first and caches the answer (Req 10, ADR-0006) |
 | `templates/` | Sign-in emails with both a magic link and a 6-digit code |
 
 The app runs without a backend: with no Supabase settings, Settings says sign-in isn't set up and everything stays on the device. To turn sign-in on locally, copy `.env.example` to `.env.local` and fill in the publishable key from the Supabase dashboard (Project Settings > API Keys). Never put the secret / service-role key or the database password in a `VITE_` variable; those are bundled into the app.
@@ -61,6 +62,8 @@ The app runs without a backend: with no Supabase settings, Settings says sign-in
 Migrations and edge functions deploy to the hosted project from GitHub Actions ([`supabase-deploy.yml`](.github/workflows/supabase-deploy.yml)) when they change on `main`, once the repository has `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` secrets. To work against a local stack instead (needs Docker): `npx supabase@3.5.0 start`, then `npx supabase@3.5.0 test db`.
 
 The `extract` function needs an `ANTHROPIC_API_KEY` secret in the hosted project (Edge Functions > Secrets, or `npx supabase@3.5.0 secrets set ANTHROPIC_API_KEY=...`). Optional secrets: `EXTRACT_MODEL` to use another Claude model, and `EXTRACT_LIMIT_PER_HOUR` / `EXTRACT_LIMIT_PER_DAY` (default 30 and 100 photos per user). Without the key it answers 503 and the app falls back to manual entry.
+
+The `recipes` function uses the same `ANTHROPIC_API_KEY`. Optional secrets: `RECIPES_MODEL`, and `RECIPES_LIMIT_PER_HOUR` / `RECIPES_LIMIT_PER_DAY` (default 6 and 20 searches per user; cached answers don't count). The list of recipe sites it may search is `RECIPE_SITES` in `supabase/functions/recipes/recipes.ts`.
 
 Hosted project settings that live in the dashboard rather than in code:
 
