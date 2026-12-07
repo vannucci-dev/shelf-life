@@ -144,7 +144,7 @@ Milestones:
   - Tests: a member reads and writes their household's rows and nobody else's (`supabase/tests/database/households.test.sql`); the backfill leaves each existing user with the same rows (`supabase/upgrade-tests/`, plain Postgres in CI).
   - _Req: 11.1, 11.8, 8.3 · ADR-0007_
 
-- [ ] **21. Per-field merge sync**
+- [x] **21. Per-field merge sync**
   - `field_updated_at` on every synced table, stamped by the repository layer for the fields each write changes.
   - The `merge_fields` trigger replaces `keep_newest_write`: newest value per field, `deleted_at` included, record-level fallback for rows without a map.
   - The engine re-applies pending outbox fields after a pull.

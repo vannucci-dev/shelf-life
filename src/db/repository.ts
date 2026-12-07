@@ -15,6 +15,7 @@ import {
   type UserProductOverride,
 } from '../domain';
 import { liveQuery } from 'dexie';
+import { mergeRecords, sameValue, stampChanges, stampOf } from './fieldStamps';
 import { ShelfLifeDB, type OutboxEntry, type StoredSettings, type SyncedTable } from './schema';
 
 /**
@@ -22,6 +23,7 @@ import { ShelfLifeDB, type OutboxEntry, type StoredSettings, type SyncedTable } 
  *
  * Every write to a synced table, in one transaction:
  * - stamps `updated_at` (and `created_at` / `deleted_at` where relevant),
+ * - stamps each field it changed in `field_updated_at`, for per-field merges (task 21),
  * - re-derives `effective_expiry` for items,
  * - queues the record in the outbox for the sync engine.
  *
@@ -125,6 +127,36 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
     return next;
   }
 
+  /**
+   * Re-derives `effective_expiry` for a pulled item. A merge can combine one
+   * member's new location with another member's opened date, and the stored
+   * value then matches neither. When the stored value is wrong and no newer
+   * than the fields it is derived from, the device fixes it and queues the fix
+   * (`queued`), so the server and the digest get it too. The fix is stamped
+   * later than those fields, so a device on another app version (other rules)
+   * only recomputes it locally instead of fixing it back, and the two can't
+   * keep overwriting each other.
+   */
+  function withEffectiveExpiry(item: Item): { item: Item; queued: boolean } {
+    const next = { ...item };
+    const effective = effectiveExpiry(next, rules);
+    if (effective) next.effective_expiry = effective;
+    else delete next.effective_expiry;
+    if (sameValue(item.effective_expiry, next.effective_expiry))
+      return { item: next, queued: false };
+
+    const derivedAt = stampOf(item, 'effective_expiry');
+    const inputsAt = EXPIRY_INPUTS.map((field) => stampOf(item, field)).reduce((a, b) =>
+      Date.parse(a) > Date.parse(b) ? a : b,
+    );
+    if (Date.parse(derivedAt) > Date.parse(inputsAt)) return { item: next, queued: false };
+
+    const at = stamp(item.updated_at);
+    next.updated_at = at;
+    next.field_updated_at = { ...item.field_updated_at, effective_expiry: at };
+    return { item: next, queued: true };
+  }
+
   async function loadItem(id: string): Promise<Item> {
     const item = await db.items.get(id);
     if (!item || item.owner_id !== ownerId || item.deleted_at) {
@@ -138,6 +170,7 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
       const current = await loadItem(id);
       const at = stamp(current.updated_at);
       const next = withDerived({ ...change(current, at), updated_at: at });
+      next.field_updated_at = stampChanges(current, next, at);
       await db.items.put(next);
       await enqueue('items', id, at);
       return next;
@@ -161,6 +194,7 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
           status: 'active',
         } as Item),
       );
+      item.field_updated_at = stampChanges(undefined, item, at);
       await db.transaction('rw', db.items, db.outbox, async () => {
         await db.items.add(item);
         await enqueue('items', item.id, at);
@@ -263,6 +297,7 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
           updated_at: at,
         };
         validateSettings(next);
+        next.field_updated_at = stampChanges(current, next, at);
         await db.settings.put(next);
         await enqueue('settings', ownerId, at);
         return toSettings(next);
@@ -294,6 +329,7 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
           created_at: current?.created_at ?? at,
           updated_at: at,
         });
+        next.field_updated_at = stampChanges(current, next, at);
         await db.overrides.put(next);
         await enqueue('overrides', next.id, at);
         return next;
@@ -331,6 +367,7 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
           created_at: at,
           updated_at: at,
         });
+        recipe.field_updated_at = stampChanges(undefined, recipe, at);
         await db.recipes.add(recipe);
         await enqueue('recipes', recipe.id, at);
         return recipe;
@@ -344,7 +381,9 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
           throw new RepositoryError(`Recipe ${id} not found`, 'not_found');
         }
         const at = stamp(current.updated_at);
-        await db.recipes.put({ ...current, updated_at: at, deleted_at: at });
+        const next: SavedRecipe = { ...current, updated_at: at, deleted_at: at };
+        next.field_updated_at = stampChanges(current, next, at);
+        await db.recipes.put(next);
         await enqueue('recipes', id, at);
       });
     },
@@ -409,54 +448,57 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
 
     /**
      * Stores records pulled from the server, already mapped to this device's
-     * owner id. Last write wins per record: a record older than the local copy
-     * is skipped (the local one is pending and will push), and a version the
-     * device already has is not written again. Returns how many were stored.
+     * owner id, merged field by field with the local copy (task 21, ADR-0007):
+     * each field keeps whichever value has the newer stamp. Local fields that
+     * are newer are changes still waiting to be pushed, so they are re-applied
+     * on top of the server row and the record stays in the outbox. When nothing
+     * local is newer, the server row is the whole truth and any pending entry is
+     * dropped. Returns how many records changed on this device.
      */
     async applyRemote(table: SyncedTable, records: readonly SyncedRecord[]): Promise<number> {
       return db.transaction('rw', db[table], db.outbox, async () => {
         let applied = 0;
-        for (const record of records) {
-          const local = (await db[table].get(record.id)) as SyncedRecord | undefined;
-          if (local && local.updated_at > record.updated_at) continue;
-          if (local && local.updated_at === record.updated_at) {
-            // Already have this version (often our own push coming back).
-            await db.outbox.delete(`${table}:${record.id}`);
-            continue;
-          }
+        for (const remote of records) {
+          let merged: SyncedRecord = remote;
+          let localWins = false;
+          const key = `${table}:${remote.id}`;
 
           if (table === 'overrides') {
             // One override per barcode: another device may have saved the same
-            // barcode under a different id. The newer one wins.
-            const remote = record as UserProductOverride;
+            // barcode under a different id. The server merged the two into this
+            // row, so the local twin is merged into it too and then dropped.
             const twin = await db.overrides.get({
               owner_id: remote.owner_id,
-              barcode: remote.barcode,
+              barcode: (remote as UserProductOverride).barcode,
             });
             if (twin && twin.id !== remote.id) {
-              if (twin.updated_at > remote.updated_at) continue;
+              const result = mergeRecords<SyncedRecord>(twin, merged);
+              merged = result.merged;
+              localWins = result.localWins;
               await db.overrides.delete(twin.id);
               await db.outbox.delete(`overrides:${twin.id}`);
             }
           }
 
-          if (table === 'items') {
-            const item = { ...(record as Item) };
-            const effective = effectiveExpiry(item, rules);
-            if (effective) item.effective_expiry = effective;
-            else delete item.effective_expiry;
-            await db.items.put(item);
-          } else if (table === 'settings') {
-            await db.settings.put(record as StoredSettings);
-          } else if (table === 'recipes') {
-            await db.recipes.put(record as SavedRecipe);
-          } else {
-            await db.overrides.put(record as UserProductOverride);
+          const local = (await db[table].get(remote.id)) as SyncedRecord | undefined;
+          if (local) {
+            const result = mergeRecords(local, merged);
+            merged = result.merged;
+            localWins ||= result.localWins;
           }
 
-          // Any pending entry was for this version or an older one, so it is superseded.
-          await db.outbox.delete(`${table}:${record.id}`);
-          applied++;
+          if (table === 'items') {
+            const repaired = withEffectiveExpiry(merged as Item);
+            merged = repaired.item;
+            localWins ||= repaired.queued;
+          }
+
+          if (!local || !sameRecord(local, merged)) {
+            await db[table].put(merged as never);
+            applied++;
+          }
+          if (localWins) await enqueue(table, remote.id, stamp(merged.updated_at));
+          else await db.outbox.delete(key);
         }
         return applied;
       });
@@ -545,6 +587,16 @@ export type Repository = ReturnType<typeof createRepository>;
 export interface PendingChange {
   entry: OutboxEntry;
   record: SyncedRecord | undefined;
+}
+
+/** The fields `effective_expiry` is derived from (see `effectiveExpiry`). */
+const EXPIRY_INPUTS = ['expiry_date', 'expiry_kind', 'opened_at', 'category', 'location'] as const;
+
+function sameRecord(a: SyncedRecord, b: SyncedRecord): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  const left = a as unknown as Record<string, unknown>;
+  const right = b as unknown as Record<string, unknown>;
+  return [...keys].every((key) => sameValue(left[key], right[key]));
 }
 
 function stripUndefined<T extends object>(value: T): T {

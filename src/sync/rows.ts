@@ -27,7 +27,23 @@ export const SERVER_TABLES: Readonly<Record<SyncedTable, string>> = {
   recipes: 'saved_recipes',
 };
 
-const RECORD_COLUMNS = ['id', 'owner_id', 'created_at', 'updated_at', 'deleted_at'] as const;
+const RECORD_COLUMNS = [
+  'id',
+  'owner_id',
+  'created_at',
+  'updated_at',
+  'deleted_at',
+  'field_updated_at',
+] as const;
+
+/** Columns that are not merged per field (the `merge_fields` trigger skips the same ones). */
+const UNMERGED_COLUMNS = new Set([
+  'id',
+  'owner_id',
+  'created_at',
+  'updated_at',
+  'field_updated_at',
+]);
 
 /**
  * The columns each table sends. Only these go to the server, so a stray local
@@ -87,6 +103,15 @@ export function toServerRow(
   const row: Record<string, unknown> = {};
   for (const column of SERVER_COLUMNS[table]) row[column] = source[column] ?? null;
   row.owner_id = userId;
+  // A record from before task 21 has no map: every field counts as changed at
+  // its updated_at, which is what the server stamped on its own copy.
+  if (!record.field_updated_at) {
+    const map: Record<string, string> = {};
+    for (const column of SERVER_COLUMNS[table]) {
+      if (!UNMERGED_COLUMNS.has(column)) map[column] = record.updated_at;
+    }
+    row.field_updated_at = map;
+  }
   // Settings are one row per owner, keyed by the owner id (`check (id = owner_id)`).
   if (table === 'settings') row.id = userId;
   return row;

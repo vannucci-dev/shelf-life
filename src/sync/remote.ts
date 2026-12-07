@@ -9,7 +9,7 @@ import { SERVER_TABLES, type ServerRow } from './rows';
  * to the signed-in user's household (settings to the user).
  */
 export interface SyncRemote {
-  /** Inserts or updates rows. The server keeps the newer `updated_at` on conflict. */
+  /** Inserts or updates rows. The server merges an update per field, newest stamp wins (task 21). */
   push(table: SyncedTable, rows: readonly Record<string, unknown>[]): Promise<void>;
   /** Rows with `synced_at` after `after` (all rows when undefined), oldest first. */
   pull(table: SyncedTable, after: string | undefined, limit: number): Promise<ServerRow[]>;

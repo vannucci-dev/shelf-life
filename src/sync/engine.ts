@@ -6,10 +6,12 @@ import { fromServerRow, toServerRow } from './rows';
  * The sync engine (task 9, Req 7.2, 7.3, ADR-0002).
  *
  * One run pushes the outbox, then pulls every row the server has written since
- * the last pull. Last write wins per record by `updated_at`: Postgres keeps the
- * newer version when a push arrives late (the `keep_newest_write` trigger), and
- * the device skips a pulled row older than its own copy. Soft deletes are just
- * another write (`deleted_at`), so they propagate the same way.
+ * the last pull. Conflicts are merged per field (task 21, ADR-0007): each
+ * record carries `field_updated_at`, Postgres keeps the newer value of each
+ * field when a push arrives (the `merge_fields` trigger), and the device merges
+ * a pulled row the same way, so its own fields still waiting in the outbox are
+ * re-applied on top. Soft deletes are just another field (`deleted_at`), so
+ * they propagate the same way.
  *
  * The pull cursor is the server's `synced_at`, not `updated_at`: a device that
  * was offline pushes old `updated_at` values after other devices have pulled
