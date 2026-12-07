@@ -28,23 +28,24 @@ export const MAX_ITEMS = 300;
 
 /**
  * Recipe sites Claude may search and read, with the name shown in the app.
- * Mostly free to read, with clear ingredient lists, leaning British.
+ * Mostly free to read, with clear ingredient lists, leaning British. Sites
+ * that block Anthropic's crawler can't be listed: the API refuses the whole
+ * request (BBC Good Food, BBC Food, The Guardian, Allrecipes, Serious Eats and
+ * Simply Recipes did on 2026-12-07). The caller also drops any newly blocked
+ * site by itself and retries, see claude.ts.
  */
 export const RECIPE_SITES: Readonly<Record<string, string>> = {
-  'bbcgoodfood.com': 'BBC Good Food',
-  'bbc.co.uk': 'BBC Food',
+  'jamieoliver.com': 'Jamie Oliver',
   'olivemagazine.com': 'olive',
   'deliciousmagazine.co.uk': 'delicious.',
-  'jamieoliver.com': 'Jamie Oliver',
-  'theguardian.com': 'The Guardian',
   'nigella.com': 'Nigella',
+  'greatbritishchefs.com': 'Great British Chefs',
+  'thehappyfoodie.co.uk': 'The Happy Foodie',
+  'lovefoodhatewaste.com': 'Love Food Hate Waste',
   'sainsburysmagazine.co.uk': 'Sainsbury’s Magazine',
   'realfood.tesco.com': 'Tesco Real Food',
   'waitrose.com': 'Waitrose',
   'recipetineats.com': 'RecipeTin Eats',
-  'allrecipes.com': 'Allrecipes',
-  'seriouseats.com': 'Serious Eats',
-  'simplyrecipes.com': 'Simply Recipes',
   'budgetbytes.com': 'Budget Bytes',
   'loveandlemons.com': 'Love and Lemons',
   'cookieandkate.com': 'Cookie and Kate',
@@ -399,7 +400,7 @@ export interface Recipe {
   title: string;
   /** The recipe page (Req 10.9: the source is always shown). */
   source_url: string;
-  /** The site's name, such as "BBC Good Food". */
+  /** The site's name, such as "Jamie Oliver". */
   source_name: string;
   summary: string;
   minutes: number | null;

@@ -38,8 +38,8 @@ const items = [spinach, feta, eggs, cumin];
 
 const noFilters: Filters = { max_minutes: null, diet: [], only_have: false };
 
-const SPANAKOPITA = 'https://www.bbcgoodfood.com/recipes/spinach-feta-pie';
-const FRITTATA = 'https://www.bbcgoodfood.com/recipes/spinach-frittata/';
+const SPANAKOPITA = 'https://www.jamieoliver.com/recipes/spinach-feta-pie';
+const FRITTATA = 'https://www.jamieoliver.com/recipes/spinach-frittata/';
 const SHAKSHUKA = 'https://www.olivemagazine.com/recipes/shakshuka?utm=1';
 
 const seen = new Set([SPANAKOPITA, FRITTATA, SHAKSHUKA].map((u) => normaliseUrl(u)!));
@@ -129,9 +129,11 @@ describe('parseRequest', () => {
 
 describe('sites and URLs', () => {
   it('only accepts the allowed recipe sites, including their subdomains', () => {
-    expect(siteFor('https://www.bbcgoodfood.com/recipes/x')).toBe('bbcgoodfood.com');
-    expect(siteFor('https://www.bbc.co.uk/food/recipes/x')).toBe('bbc.co.uk');
-    expect(siteFor('https://bbcgoodfood.com.evil.example/recipes/x')).toBeNull();
+    expect(siteFor('https://www.jamieoliver.com/recipes/x')).toBe('jamieoliver.com');
+    expect(siteFor('https://realfood.tesco.com/recipes/x')).toBe('realfood.tesco.com');
+    expect(siteFor('https://jamieoliver.com.evil.example/recipes/x')).toBeNull();
+    // Blocks Anthropic's crawler, so the API refuses requests that list it.
+    expect(siteFor('https://www.bbcgoodfood.com/recipes/x')).toBeNull();
     expect(siteFor('https://example.com/recipes/x')).toBeNull();
     expect(siteFor('javascript:alert(1)')).toBeNull();
   });
@@ -205,9 +207,9 @@ describe('normaliseRecipes', () => {
     ]);
     const pie = recipes[0]!;
     expect(pie).toMatchObject({
-      id: 'bbcgoodfood.com/recipes/spinach-feta-pie',
+      id: 'jamieoliver.com/recipes/spinach-feta-pie',
       source_url: SPANAKOPITA,
-      source_name: 'BBC Good Food',
+      source_name: 'Jamie Oliver',
       minutes: 60,
       servings: 4,
       uses_items: ['a-spinach', 'b-feta'],
