@@ -2,8 +2,11 @@
 // tested directly. Lock screens show two or three lines, so the body names the
 // most urgent items first and folds the rest into "+N more".
 import type { PushPayload } from '../_shared/webPush.ts';
+import type { DigestRecipe } from './recipe.ts';
 
 export interface DigestItem {
+  /** The item's id, for matching a cached recipe (task 17). */
+  id?: string;
   name: string;
   /** Effective expiry, "YYYY-MM-DD". */
   expires: string;
@@ -11,15 +14,16 @@ export interface DigestItem {
 
 const MAX_NAMES = 5;
 const MAX_NAME_LENGTH = 40;
+const MAX_RECIPE_LENGTH = 60;
 
 function dayNumber(iso: string): number {
   const [y, m, d] = iso.split('-').map(Number);
   return Date.UTC(y, m - 1, d) / 86_400_000;
 }
 
-function shorten(name: string): string {
+function shorten(name: string, max = MAX_NAME_LENGTH): string {
   const trimmed = name.trim().replace(/\s+/g, ' ');
-  return trimmed.length > MAX_NAME_LENGTH ? `${trimmed.slice(0, MAX_NAME_LENGTH - 1)}…` : trimmed;
+  return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
 }
 
 type Group = 'Expired' | 'Today' | 'Tomorrow' | 'Soon';
@@ -34,9 +38,16 @@ function groupOf(item: DigestItem, today: number): Group {
 
 /**
  * One notification for a user's day. `items` are sorted by expiry (the
- * database does that) and may be a prefix of `total` items.
+ * database does that) and may be a prefix of `total` items. A cached recipe
+ * that uses them, if there is one, goes on the last line with its source
+ * (Req 10.8, 10.9).
  */
-export function digestMessage(items: DigestItem[], total: number, digestDate: string): PushPayload {
+export function digestMessage(
+  items: DigestItem[],
+  total: number,
+  digestDate: string,
+  recipe: DigestRecipe | null = null,
+): PushPayload {
   const today = dayNumber(digestDate);
   const shown = items.slice(0, MAX_NAMES);
   const groups = new Map<Group, string[]>();
@@ -47,6 +58,11 @@ export function digestMessage(items: DigestItem[], total: number, digestDate: st
   const lines = [...groups].map(([group, names]) => `${group}: ${names.join(', ')}`);
   const more = Math.max(total, items.length) - shown.length;
   if (more > 0) lines.push(`+${more} more`);
+  if (recipe) {
+    lines.push(
+      `Idea: ${shorten(recipe.title, MAX_RECIPE_LENGTH)} (${shorten(recipe.source_name)})`,
+    );
+  }
 
   const count = Math.max(total, items.length);
   return {

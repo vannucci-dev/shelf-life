@@ -163,6 +163,56 @@ describe('Recipes view', () => {
     expect(await repo.recipes.list()).toEqual([]);
   });
 
+  it('"Cooked it" takes the used ingredients out of the inventory (Req 10.6)', async () => {
+    const spinach = await repo.items.create({
+      name: 'Spinach',
+      location: 'fridge',
+      quantity: 300,
+      unit: 'g',
+      expiry_date: addDays(today, 1),
+      expiry_kind: 'use_by',
+    });
+    const feta = await repo.items.create({ name: 'Feta', location: 'fridge', quantity: 1 });
+    const nutmeg = await repo.items.create({ name: 'Nutmeg', location: 'spice_rack' });
+    const recipe: SuggestedRecipe = {
+      ...pie,
+      ingredients: [
+        { ...pie.ingredients[0]!, item_id: spinach.id },
+        { name: 'feta', quantity: '200 g', item_id: feta.id, status: 'have', expiring: false },
+        {
+          name: 'nutmeg',
+          quantity: 'a pinch',
+          item_id: nutmeg.id,
+          status: 'have',
+          expiring: false,
+        },
+        pie.ingredients[1]!,
+      ],
+      uses_items: [spinach.id, feta.id, nutmeg.id],
+      expiring_items: [spinach.id],
+    };
+    openRecipes(fakeRemote({ status: 'ok', recipes: [recipe], cached: true }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cooked Spinach and feta pie' }));
+    const sheet = screen.getByRole('dialog', { name: 'Cooked Spinach and feta pie?' });
+    const used = within(sheet).getByRole('list', { name: 'Ingredients used' });
+
+    // 300 g minus the recipe's 200 g; feta's "1" can't be compared with 200 g, so it's left alone.
+    expect(within(used).getByRole('spinbutton', { name: 'Spinach left' })).toHaveValue(100);
+    expect(within(used).getByRole('checkbox', { name: /Spinach/ })).toBeChecked();
+    expect(within(used).getByRole('checkbox', { name: /Feta/ })).not.toBeChecked();
+    expect(within(used).getByRole('checkbox', { name: /Nutmeg/ })).not.toBeChecked();
+
+    fireEvent.click(within(used).getByRole('button', { name: 'Used all the Feta' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Update inventory' }));
+
+    expect(await screen.findByText('Inventory updated: 1 used up, 1 reduced.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await repo.items.get(spinach.id)).toMatchObject({ quantity: 100, status: 'active' });
+    expect(await repo.items.get(feta.id)).toMatchObject({ status: 'consumed' });
+    expect(await repo.items.get(nutmeg.id)).toMatchObject({ status: 'active' });
+  });
+
   it('shows a message and a retry when the search fails', async () => {
     await stock();
     const remote = fakeRemote(
