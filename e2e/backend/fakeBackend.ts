@@ -1,4 +1,4 @@
-import type { Page, Request, Route } from '@playwright/test';
+import type { Page, Request, Route, WebSocketRoute } from '@playwright/test';
 
 /**
  * A fake Supabase for the signed-in E2E flows (task 18).
@@ -15,6 +15,9 @@ import type { Page, Request, Route } from '@playwright/test';
  * - Edge functions: `extract`, `barcode/:code`, `recipes` and `push`, each
  *   answering what the test configured and recording what it was sent.
  * - Storage: thumbnail uploads and signed URLs.
+ * - Realtime: the websocket the app listens on for other devices' writes. It
+ *   joins channels and, when a row is written (by `insertRemote` or a push),
+ *   sends a `postgres_changes` notice for that table, like Supabase Realtime.
  * - Household RPCs (task 22): the user's household, invites, joining an
  *   invite set up with `inviteTo`, and leaving. Joining copies the other
  *   household's rows in (and drops the user's own unless they bring them);
@@ -99,6 +102,8 @@ export interface FakeBackend {
   inviteTo: FakeInvite | null;
   /** Every RPC call so far, with its arguments. */
   rpcCalls: { name: string; args: Record<string, unknown> }[];
+  /** Tables the app is listening to over Realtime right now. */
+  realtimeTables(): string[];
 }
 
 function base64url(value: object): string {
@@ -193,6 +198,7 @@ export async function fakeBackend(
 ): Promise<FakeBackend> {
   const { signedIn = true, functions = {}, google = false, googleAnswer = 'allow' } = options;
   const stamp = makeClock();
+  const realtime = fakeRealtime();
   const tables = new Map<string, Map<string, Row>>();
   const table = (name: string) => {
     let t = tables.get(name);
@@ -205,6 +211,7 @@ export async function fakeBackend(
     rows: (name) => [...table(name).values()],
     insertRemote(name, row) {
       table(name).set(row.id, { ...row, synced_at: stamp() });
+      realtime.changed(name);
     },
     calls: [],
     offline: false,
@@ -222,6 +229,7 @@ export async function fakeBackend(
     },
     inviteTo: null,
     rpcCalls: [],
+    realtimeTables: () => realtime.tables(),
   };
 
   const activeItems = () =>
@@ -313,6 +321,11 @@ export async function fakeBackend(
     );
   }
 
+  await page.routeWebSocket(
+    `${FAKE_SUPABASE_URL.replace(/^https/, 'wss')}/realtime/v1/websocket**`,
+    (ws) => realtime.connect(ws, () => backend.offline),
+  );
+
   await page.route(`${FAKE_SUPABASE_URL}/**`, async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
@@ -372,6 +385,7 @@ export async function fakeBackend(
             continue;
           }
           t.set(row.id, { ...row, synced_at: stamp() });
+          realtime.changed(name!);
         }
         return route.fulfill({ status: 201, headers: CORS });
       }
@@ -412,6 +426,79 @@ export async function fakeBackend(
   });
 
   return backend;
+}
+
+/**
+ * Just enough of the Phoenix protocol (vsn 2.0.0, JSON arrays of
+ * `[join_ref, ref, topic, event, payload]`) for supabase-js to join a
+ * `postgres_changes` channel and receive change notices.
+ */
+function fakeRealtime() {
+  type Binding = { id: number; table: string };
+  const channels = new Map<string, { ws: WebSocketRoute; joinRef: string; bindings: Binding[] }>();
+  let nextId = 1;
+
+  return {
+    connect(ws: WebSocketRoute, offline: () => boolean) {
+      ws.onMessage((message) => {
+        if (offline()) return void ws.close();
+        const [joinRef, ref, topic, event, payload] = JSON.parse(String(message)) as [
+          string | null,
+          string,
+          string,
+          string,
+          Record<string, unknown>,
+        ];
+        const reply = (response: unknown) =>
+          ws.send(JSON.stringify([joinRef, ref, topic, 'phx_reply', { status: 'ok', response }]));
+        if (event === 'heartbeat') return reply({});
+        if (event === 'phx_join') {
+          const config = (payload.config ?? {}) as {
+            postgres_changes?: { event: string; schema: string; table: string }[];
+          };
+          const filters = (config.postgres_changes ?? []).map((f) => ({ ...f, id: nextId++ }));
+          channels.set(topic, {
+            ws,
+            joinRef: joinRef!,
+            bindings: filters.map((f) => ({ id: f.id, table: f.table })),
+          });
+          return reply({ postgres_changes: filters });
+        }
+        if (event === 'phx_leave') {
+          channels.delete(topic);
+          return reply({});
+        }
+        // access_token and anything else need no answer.
+      });
+      ws.onClose(() => {
+        for (const [topic, channel] of channels) if (channel.ws === ws) channels.delete(topic);
+      });
+    },
+
+    changed(table: string) {
+      for (const [topic, channel] of channels) {
+        const ids = channel.bindings.filter((b) => b.table === table).map((b) => b.id);
+        if (ids.length === 0) continue;
+        const data = {
+          schema: 'public',
+          table,
+          commit_timestamp: new Date().toISOString(),
+          type: 'UPDATE',
+          columns: [],
+          record: {},
+          old_record: {},
+          errors: null,
+        };
+        channel.ws.send(
+          JSON.stringify([channel.joinRef, null, topic, 'postgres_changes', { ids, data }]),
+        );
+      }
+    },
+
+    tables(): string[] {
+      return [...new Set([...channels.values()].flatMap((c) => c.bindings.map((b) => b.table)))];
+    },
+  };
 }
 
 /** Orders `…+00:00` timestamps with microseconds, which `Date` would truncate. */
