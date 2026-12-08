@@ -12,7 +12,9 @@ import type { ServerRow } from '../sync/rows';
  *   own fall back to last write wins per record;
  * - row-level security: each user sees and writes their household's rows
  *   (settings: their own), and "added by" (`owner_id`) never changes;
- * - overrides are unique per household and barcode.
+ * - overrides are unique per household and barcode;
+ * - like Supabase Realtime, `watch` tells each user about writes to rows they
+ *   can see, from any device (but not when it connects).
  *
  * Everyone is in a household of their own unless `joinHousehold` says otherwise.
  */
@@ -30,6 +32,7 @@ export class FakeSyncServer {
   readonly calls: { op: 'push' | 'pull'; table: SyncedTable; rows: number }[] = [];
   private readonly households = new Map<string, string>();
   private readonly removedFrom = new Map<string, string | null>();
+  private readonly watchers = new Set<{ userId: string; onChange: () => void }>();
   private moves = 0;
   private clock = Date.parse('2026-12-01T10:00:00Z');
   private micros = 0;
@@ -87,7 +90,9 @@ export class FakeSyncServer {
           const stored = existing ? mergeFields(existing, pushed) : insertRow(pushed);
           if (!stored) continue;
           if (existing) this.tables[table].delete(existing.id);
-          this.tables[table].set(stored.id, { ...stored, synced_at: this.stamp() });
+          const written = { ...stored, synced_at: this.stamp() };
+          this.tables[table].set(stored.id, written);
+          this.notify(table, written);
         }
       },
 
@@ -101,6 +106,12 @@ export class FakeSyncServer {
           .map((row) => structuredClone(row));
         this.calls.push({ op: 'pull', table, rows: rows.length });
         return rows;
+      },
+
+      watch: (onChange) => {
+        const watcher = { userId, onChange };
+        this.watchers.add(watcher);
+        return () => this.watchers.delete(watcher);
       },
 
       membership: async () => {
@@ -126,7 +137,16 @@ export class FakeSyncServer {
       household_id: this.householdOf(row.owner_id),
       ...row,
     } as unknown as ServerRow);
-    this.tables[table].set(row.id, { ...stored, synced_at: this.stamp() });
+    const written = { ...stored, synced_at: this.stamp() };
+    this.tables[table].set(row.id, written);
+    this.notify(table, written);
+  }
+
+  /** Tells watchers who can see `row` that it changed, after the write, like Realtime. */
+  private notify(table: SyncedTable, row: ServerRow) {
+    for (const watcher of this.watchers) {
+      if (this.canSee(table, row, watcher.userId)) setTimeout(watcher.onChange, 0);
+    }
   }
 
   private canSee(table: SyncedTable, row: ServerRow, userId: string): boolean {

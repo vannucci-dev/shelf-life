@@ -19,6 +19,15 @@ export interface SyncRemote {
    * were. Optional: without it the device never switches households.
    */
   membership?(): Promise<Membership | null>;
+  /**
+   * Calls `onChange` whenever a row this user can see is written on the
+   * server, by any device in the household, and when the connection behind it
+   * (re)connects, since writes may have been missed while it was down. The
+   * device then syncs instead of waiting for its next timed run. Returns a
+   * function that stops watching. Optional: without it the device only syncs
+   * on its timer and on focus.
+   */
+  watch?(onChange: () => void): () => void;
 }
 
 export interface Membership {
@@ -73,6 +82,23 @@ export function createSupabaseRemote(client: SupabaseClient): SyncRemote {
         .limit(limit);
       if (error) throw toSyncError(error);
       return (data ?? []) as ServerRow[];
+    },
+
+    watch(onChange) {
+      // Supabase Realtime sends a change only to users whose row-level
+      // security lets them read the row, so this hears exactly the user's
+      // household (and their own settings). The payload is ignored: the next
+      // sync pulls the rows the usual way.
+      const channel = client.channel(`sync-${crypto.randomUUID()}`);
+      for (const table of Object.values(SERVER_TABLES)) {
+        channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => onChange());
+      }
+      channel.subscribe((status) => {
+        if (status === 'SUBSCRIBED') onChange();
+      });
+      return () => {
+        void client.removeChannel(channel);
+      };
     },
 
     async membership() {
