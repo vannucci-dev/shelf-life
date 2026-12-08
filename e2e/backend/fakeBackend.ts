@@ -15,6 +15,10 @@ import type { Page, Request, Route } from '@playwright/test';
  * - Edge functions: `extract`, `barcode/:code`, `recipes` and `push`, each
  *   answering what the test configured and recording what it was sent.
  * - Storage: thumbnail uploads and signed URLs.
+ * - Household RPCs (task 22): the user's household, invites, joining an
+ *   invite set up with `inviteTo`, and leaving. Joining copies the other
+ *   household's rows in (and drops the user's own unless they bring them);
+ *   leaving empties the tables, like moving to a new household.
  *
  * Service workers are blocked in these specs (see `test.use` in each), because
  * `page.route` doesn't see requests a service worker makes.
@@ -31,6 +35,28 @@ export const USER = {
 export const HOUSEHOLD_ID = '0b7e3d4a-2f5c-4c1e-8d9a-6a1b2c3d4e5f';
 
 type Row = Record<string, unknown> & { id: string; synced_at?: string };
+
+export interface FakeHouseholdMember {
+  user_id: string;
+  name: string;
+  role: 'owner' | 'member';
+  joined_at: string;
+}
+
+export interface FakeHousehold {
+  id: string;
+  name: string;
+  members: FakeHouseholdMember[];
+  invites: { code: string; expires_at: string }[];
+  removedFrom: string | null;
+}
+
+/** Another household with an open invite: its code, name, members and items. */
+export interface FakeInvite {
+  code: string;
+  household: Omit<FakeHousehold, 'invites' | 'removedFrom'>;
+  items: Row[];
+}
 
 export interface FunctionCall {
   name: string;
@@ -67,6 +93,12 @@ export interface FakeBackend {
   authorizeRequests: URLSearchParams[];
   /** Bodies of `grant_type=pkce` token requests. */
   codeExchanges: Record<string, unknown>[];
+  /** The signed-in user's household. */
+  household: FakeHousehold;
+  /** An invite to another household that `preview_invite` and `join_household` accept. */
+  inviteTo: FakeInvite | null;
+  /** Every RPC call so far, with its arguments. */
+  rpcCalls: { name: string; args: Record<string, unknown> }[];
 }
 
 function base64url(value: object): string {
@@ -179,7 +211,98 @@ export async function fakeBackend(
     uploads: [],
     authorizeRequests: [],
     codeExchanges: [],
+    household: {
+      id: HOUSEHOLD_ID,
+      name: 'Cook’s household',
+      members: [
+        { user_id: USER.id, name: 'cook', role: 'owner', joined_at: '2026-12-01T09:00:00Z' },
+      ],
+      invites: [],
+      removedFrom: null,
+    },
+    inviteTo: null,
+    rpcCalls: [],
   };
+
+  const activeItems = () =>
+    backend.rows('items').filter((r) => !r.deleted_at && (r.status ?? 'active') === 'active');
+
+  function rpc(name: string, args: Record<string, unknown>): unknown {
+    backend.rpcCalls.push({ name, args });
+    const h = backend.household;
+    const me = h.members.find((m) => m.user_id === USER.id)!;
+    const invite = backend.inviteTo;
+    const codeMatches = invite && String(args.p_code ?? '').toUpperCase() === invite.code;
+    switch (name) {
+      case 'my_household_id':
+        return h.id;
+      case 'my_membership':
+        return { household_id: h.id, removed_from: h.removedFrom };
+      case 'get_household':
+        return {
+          id: h.id,
+          name: h.name,
+          role: me.role,
+          members: h.members.map((m) => ({ ...m, is_me: m.user_id === USER.id })),
+          invites: me.role === 'owner' ? h.invites : [],
+        };
+      case 'create_invite': {
+        const created = {
+          code: 'K7MPQ2',
+          expires_at: new Date(Date.now() + 7 * 864e5).toISOString(),
+        };
+        h.invites = [created, ...h.invites];
+        return created;
+      }
+      case 'revoke_invite':
+        h.invites = h.invites.filter((i) => i.code !== args.p_code);
+        return null;
+      case 'preview_invite':
+        if (!codeMatches) return { status: 'invalid', retry_after_seconds: 0 };
+        return {
+          status: 'ok',
+          household_name: invite.household.name,
+          members: invite.household.members.map((m) => m.name),
+          expires_at: new Date(Date.now() + 864e5).toISOString(),
+          can_bring_items: h.members.length === 1,
+          my_item_count: activeItems().length,
+          leaving_shared: h.members.length > 1,
+        };
+      case 'join_household': {
+        if (!codeMatches) return { status: 'invalid', retry_after_seconds: 0 };
+        const bring = args.p_bring_items === true && h.members.length === 1;
+        const brought = bring ? backend.rows('items').length : 0;
+        if (!bring)
+          for (const t of ['items', 'user_product_overrides', 'saved_recipes']) table(t).clear();
+        else for (const row of backend.rows('items')) backend.insertRemote('items', row);
+        for (const row of invite.items) backend.insertRemote('items', row);
+        backend.household = {
+          ...invite.household,
+          members: [
+            ...invite.household.members,
+            { user_id: USER.id, name: 'cook', role: 'member', joined_at: new Date().toISOString() },
+          ],
+          invites: [],
+          removedFrom: null,
+        };
+        return { status: 'joined', household_id: invite.household.id, brought_items: brought };
+      }
+      case 'leave_household':
+        for (const t of ['items', 'user_product_overrides', 'saved_recipes']) table(t).clear();
+        backend.household = {
+          id: crypto.randomUUID(),
+          name: 'Cook’s household',
+          members: [
+            { user_id: USER.id, name: 'cook', role: 'owner', joined_at: new Date().toISOString() },
+          ],
+          invites: [],
+          removedFrom: null,
+        };
+        return backend.household.id;
+      default:
+        return null;
+    }
+  }
 
   if (signedIn) {
     await page.addInitScript(
@@ -236,8 +359,9 @@ export async function fakeBackend(
     // --- PostgREST ----------------------------------------------------------
     const rest = path.match(/^\/rest\/v1\/(rpc\/)?([a-z_]+)$/);
     if (rest) {
-      const [, rpc, name] = rest;
-      if (rpc) return json(route, 200, name === 'my_household_id' ? HOUSEHOLD_ID : null);
+      const [, isRpc, name] = rest;
+      if (isRpc)
+        return json(route, 200, rpc(name!, (bodyOf(request) as Record<string, unknown>) ?? {}));
       const t = table(name!);
       if (request.method() === 'POST') {
         const rows = bodyOf(request) as Row[];

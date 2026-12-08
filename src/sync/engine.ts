@@ -25,6 +25,12 @@ export interface SyncResult {
   pulled: number;
   /** Records the server refused as invalid. They are dropped from the outbox so they can't block sync. */
   rejected: number;
+  /**
+   * Set when this run found the device in a different household than last
+   * time (task 22): the old household's rows were cleared before pulling the
+   * new one. `removedFrom` names the household if the owner removed the user.
+   */
+  householdChanged?: { removedFrom: string | null };
 }
 
 export interface SyncEngineOptions {
@@ -132,9 +138,16 @@ export function createSyncEngine({
     async sync() {
       const switched = await repo.sync.linkAccount(userId);
       if (switched) console.info('Sync: signed in to a different account; cleared this device.');
+      // Before pushing: changes to the old household's rows would be refused,
+      // and new rows would land in the new household.
+      const membership = remote.membership ? await remote.membership() : null;
+      const moved = membership ? await repo.sync.linkHousehold(membership.householdId) : false;
+      if (moved) console.info('Sync: this account moved to another household; cleared its rows.');
       const { pushed, rejected } = await push();
       const pulled = await pull();
-      return { pushed, pulled, rejected };
+      const result: SyncResult = { pushed, pulled, rejected };
+      if (moved) result.householdChanged = { removedFrom: membership!.removedFrom };
+      return result;
     },
   };
 }

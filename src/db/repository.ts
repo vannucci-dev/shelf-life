@@ -16,7 +16,13 @@ import {
 } from '../domain';
 import { liveQuery } from 'dexie';
 import { mergeRecords, sameValue, stampChanges, stampOf } from './fieldStamps';
-import { ShelfLifeDB, type OutboxEntry, type StoredSettings, type SyncedTable } from './schema';
+import {
+  ShelfLifeDB,
+  SYNCED_TABLES,
+  type OutboxEntry,
+  type StoredSettings,
+  type SyncedTable,
+} from './schema';
 
 /**
  * The repository layer: the only path to the local database (task 3, ADR-0002).
@@ -538,6 +544,36 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
           }
           await db.sync_state.put({ key: 'account', value: accountId });
           return switched;
+        },
+      );
+    },
+
+    /**
+     * Records which household this device syncs with (task 22). When the
+     * household changed (the user joined another, left, or was removed), the
+     * old household's shared rows, their unsent changes and their pull cursors
+     * are removed, so the next pull fetches the new household from the start.
+     * Settings are per person and stay. Returns true when it changed; the first
+     * call on a device only records the household.
+     */
+    async linkHousehold(householdId: string): Promise<boolean> {
+      return db.transaction(
+        'rw',
+        [db.items, db.overrides, db.recipes, db.outbox, db.sync_state],
+        async () => {
+          const linked = (await db.sync_state.get('household'))?.value;
+          if (linked === householdId) return false;
+          await db.sync_state.put({ key: 'household', value: householdId });
+          if (linked === undefined) return false;
+          const shared = SYNCED_TABLES.filter((t) => t !== 'settings');
+          await Promise.all([
+            db.items.clear(),
+            db.overrides.clear(),
+            db.recipes.clear(),
+            db.outbox.filter((e) => e.table !== 'settings').delete(),
+            db.sync_state.bulkDelete(shared.map((t) => `cursor:${t}`)),
+          ]);
+          return true;
         },
       );
     },

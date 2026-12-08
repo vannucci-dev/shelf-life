@@ -151,13 +151,13 @@ Milestones:
   - Tests with two simulated members: different fields both kept, same field keeps the later one, delete against an older edit, an offline member reconnecting.
   - _Req: 11.9, 11.10, 7.3 · ADR-0007_
 
-- [ ] **22. Invite, join and manage a household**
+- [x] **22. Invite, join and manage a household**
   - Needs task 19, so the people invited can sign in.
-  - RPCs `create_invite`, `revoke_invite`, `join_household(code, bring_items)`, `leave_household`, `remove_member`, `rename_household`, with owner checks, ownership hand-over and a rate limit on joining.
-  - Settings → Household: name, member list, invite (share sheet, copy fallback), open invites with revoke, leave, remove (owner only).
-  - A `/join/<code>` route (and "enter a code" in Settings) with sign-in first, a confirm screen and the "bring my items" choice.
-  - The device re-syncs when its household changes, and tells a removed member before clearing the shared rows.
-  - An E2E spec in `e2e/backend/` for invite, join with "bring my items", and leave.
+  - RPCs `create_invite`, `revoke_invite`, `preview_invite`, `join_household(code, bring_items)`, `leave_household`, `remove_member`, `rename_household`, `get_household` and `my_membership`, with owner checks, ownership hand-over and a limit of 10 failed code lookups an hour (migration `20261212100000_household_invites.sql`). The old unique `(owner_id, barcode)` on overrides is dropped.
+  - Settings → Household: name (rename for the owner), member list, invite (share sheet, copy fallback), open invites with revoke, leave, remove (owner only), and "Join another household" with a code.
+  - A `/join/<code>` route with sign-in first (Google returns to the invite), a confirm screen and the "bring my items" choice. Items come along only from a household of one; someone leaving a shared household leaves its items with it.
+  - The device checks its household at every sync; when it changed it clears the old household's rows and unsent changes and pulls the new one. A removed member sees "You were removed from <household>".
+  - Tests: `supabase/tests/database/household_invites.test.sql`, `src/sync/householdSwitch.test.ts`, `src/household/household.test.tsx`, and `e2e/backend/household.spec.ts` (invite and revoke; join with "bring my items", then leave).
   - _Req: 11.2–11.7, 11.11, 11.12_
 
 - [ ] **23. Household-aware server features**
