@@ -15,3 +15,17 @@ export const SyncStatusContext = createContext<SyncStatus>(SYNC_OFF);
 export function useSyncStatus(): SyncStatus {
   return useContext(SyncStatusContext);
 }
+
+/**
+ * Runs a sync now and resolves when it has finished (worked or not). Resolves
+ * straight away when nobody is signed in or the device is offline. Used to
+ * push pending changes before joining a household and to pull the new one
+ * after (task 22).
+ */
+export type SyncNow = () => Promise<void>;
+
+export const SyncNowContext = createContext<SyncNow>(() => Promise.resolve());
+
+export function useSyncNow(): SyncNow {
+  return useContext(SyncNowContext);
+}

@@ -29,12 +29,33 @@ export class FakeSyncServer {
   rejectWhen: (table: SyncedTable, row: Record<string, unknown>) => boolean = () => false;
   readonly calls: { op: 'push' | 'pull'; table: SyncedTable; rows: number }[] = [];
   private readonly households = new Map<string, string>();
+  private readonly removedFrom = new Map<string, string | null>();
+  private moves = 0;
   private clock = Date.parse('2026-12-01T10:00:00Z');
   private micros = 0;
 
   /** Puts `userId` in the same household as `memberId`. */
-  joinHousehold(userId: string, memberId: string) {
-    this.households.set(userId, this.householdOf(memberId));
+  joinHousehold(userId: string, memberId: string, { bringItems = false } = {}) {
+    const from = this.householdOf(userId);
+    const to = this.householdOf(memberId);
+    if (bringItems) {
+      // Like join_household: moving a row stamps a new synced_at.
+      for (const table of ['items', 'overrides', 'recipes'] as const) {
+        for (const row of this.tables[table].values()) {
+          if (row.household_id === from) {
+            this.tables[table].set(row.id, { ...row, household_id: to, synced_at: this.stamp() });
+          }
+        }
+      }
+    }
+    this.households.set(userId, to);
+    this.removedFrom.set(userId, null);
+  }
+
+  /** Moves `userId` into a new household of their own, as leaving or being removed does. */
+  leaveHousehold(userId: string, { removedFrom = null as string | null } = {}) {
+    this.households.set(userId, `${userId}:${++this.moves}`);
+    this.removedFrom.set(userId, removedFrom);
   }
 
   householdOf(userId: string): string {
@@ -80,6 +101,14 @@ export class FakeSyncServer {
           .map((row) => structuredClone(row));
         this.calls.push({ op: 'pull', table, rows: rows.length });
         return rows;
+      },
+
+      membership: async () => {
+        this.checkOnline();
+        return {
+          householdId: this.householdOf(userId),
+          removedFrom: this.removedFrom.get(userId) ?? null,
+        };
       },
     };
   }

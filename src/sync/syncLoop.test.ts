@@ -110,4 +110,26 @@ describe('sync loop', () => {
     await vi.advanceTimersByTimeAsync(SYNC_INTERVAL_MS * 2);
     expect(run).toHaveBeenCalledTimes(1);
   });
+
+  it('resolves a request once a run that started after it has finished', async () => {
+    let finishFirst!: () => void;
+    run.mockImplementationOnce(() => new Promise<void>((resolve) => (finishFirst = resolve)));
+    loop = startSyncLoop({ run });
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+
+    // Asked during the first run: it waits for the run after it.
+    let done = false;
+    const asked = loop.request().then(() => (done = true));
+    finishFirst();
+    await asked;
+    expect(done).toBe(true);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('resolves a request straight away while offline', async () => {
+    setOnline(false);
+    loop = startSyncLoop({ run });
+    await loop.request();
+    expect(run).not.toHaveBeenCalled();
+  });
 });

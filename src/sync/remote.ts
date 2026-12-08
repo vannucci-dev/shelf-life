@@ -13,6 +13,17 @@ export interface SyncRemote {
   push(table: SyncedTable, rows: readonly Record<string, unknown>[]): Promise<void>;
   /** Rows with `synced_at` after `after` (all rows when undefined), oldest first. */
   pull(table: SyncedTable, after: string | undefined, limit: number): Promise<ServerRow[]>;
+  /**
+   * The user's household (task 22), so the device notices when it changed.
+   * `removedFrom` names the household the owner removed them from, if they
+   * were. Optional: without it the device never switches households.
+   */
+  membership?(): Promise<Membership | null>;
+}
+
+export interface Membership {
+  householdId: string;
+  removedFrom: string | null;
 }
 
 export class SyncError extends Error {
@@ -62,6 +73,15 @@ export function createSupabaseRemote(client: SupabaseClient): SyncRemote {
         .limit(limit);
       if (error) throw toSyncError(error);
       return (data ?? []) as ServerRow[];
+    },
+
+    async membership() {
+      const { data, error } = await client.rpc('my_membership');
+      if (error) throw toSyncError(error);
+      const row = data as { household_id?: string; removed_from?: string | null } | null;
+      return row?.household_id
+        ? { householdId: row.household_id, removedFrom: row.removed_from ?? null }
+        : null;
     },
   };
 }

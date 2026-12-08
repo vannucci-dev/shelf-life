@@ -134,7 +134,7 @@ select lives_ok($$
   insert into public.user_product_overrides (id, owner_id, barcode, name, updated_at)
   values ('aaaaaaaa-0000-4000-8000-000000000004', '11111111-1111-4111-8111-111111111111',
           '5000112548167', 'Semi-skimmed milk', '2099-01-01T00:00:00Z')
-  on conflict (owner_id, barcode) do update
+  on conflict (household_id, barcode) do update
     set id = excluded.id, name = excluded.name, updated_at = excluded.updated_at
 $$, 'an override upsert merges on the barcode');
 

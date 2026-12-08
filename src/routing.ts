@@ -6,7 +6,15 @@ import { useCallback, useSyncExternalStore } from 'react';
  * navigate fallback serves the app shell for both.
  */
 export type Route =
-  'inventory' | 'use-soon' | 'search' | 'recipes' | 'settings' | 'scan' | 'scan-review' | 'photo';
+  | 'inventory'
+  | 'use-soon'
+  | 'search'
+  | 'recipes'
+  | 'settings'
+  | 'scan'
+  | 'scan-review'
+  | 'photo'
+  | 'join';
 
 export const ROUTE_PATHS: Readonly<Record<Route, string>> = {
   inventory: '/',
@@ -17,11 +25,14 @@ export const ROUTE_PATHS: Readonly<Record<Route, string>> = {
   scan: '/scan',
   'scan-review': '/scan/review',
   photo: '/photo',
+  // Invite links are `/join/<code>` (task 22); `/join` alone asks for a code.
+  join: '/join',
 };
 
 /** Unknown paths show the inventory rather than a dead end. */
 export function routeFromPath(pathname: string): Route {
   const path = pathname.replace(/\/+$/, '') || '/';
+  if (path === '/join' || path.startsWith('/join/')) return 'join';
   const match = (Object.keys(ROUTE_PATHS) as Route[]).find((r) => ROUTE_PATHS[r] === path);
   return match ?? 'inventory';
 }
@@ -39,14 +50,27 @@ function subscribe(onChange: () => void) {
 
 const getPathname = () => window.location.pathname;
 
+/** The code in an invite link (`/join/<code>`), as typed, or '' when there is none. */
+export function joinCodeFromPath(pathname: string): string {
+  const m = /^\/join\/([^/]+)\/?$/.exec(pathname);
+  return m ? decodeURIComponent(m[1]!) : '';
+}
+
+/** Goes to a path on this site with a history entry, like following a link. */
+export function goToPath(path: string) {
+  if (window.location.pathname === path) return;
+  window.history.pushState(null, '', path);
+  window.dispatchEvent(new Event(NAVIGATE_EVENT));
+}
+
+/** The current path, updated on navigation. */
+export function usePathname(): string {
+  return useSyncExternalStore(subscribe, getPathname, () => '/');
+}
+
 /** The current route and a function to change it with a history entry, so Back works. */
 export function useRoute(): [Route, (route: Route) => void] {
   const pathname = useSyncExternalStore(subscribe, getPathname, () => '/');
-  const navigate = useCallback((route: Route) => {
-    const path = ROUTE_PATHS[route];
-    if (window.location.pathname === path) return;
-    window.history.pushState(null, '', path);
-    window.dispatchEvent(new Event(NAVIGATE_EVENT));
-  }, []);
+  const navigate = useCallback((route: Route) => goToPath(ROUTE_PATHS[route]), []);
   return [routeFromPath(pathname), navigate];
 }

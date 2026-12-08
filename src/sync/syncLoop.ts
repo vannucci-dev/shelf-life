@@ -14,8 +14,12 @@ export interface SyncLoopOptions {
 }
 
 export interface SyncLoop {
-  /** Asks for a sync now (or right after the current one). Ignored while offline. */
-  request(): void;
+  /**
+   * Asks for a sync now (or right after the current one). Ignored while
+   * offline. Resolves once a run that started after the request has finished,
+   * whether it worked or not (immediately when ignored).
+   */
+  request(): Promise<void>;
   stop(): void;
 }
 
@@ -30,6 +34,7 @@ export function startSyncLoop({
   let stopped = false;
   let running = false;
   let again = false;
+  let waiting: (() => void)[] = [];
 
   const online = () => win.navigator.onLine !== false;
   const visible = () => doc.visibilityState !== 'hidden';
@@ -39,41 +44,51 @@ export function startSyncLoop({
     try {
       do {
         again = false;
+        const done = waiting;
+        waiting = [];
         try {
           await run();
         } catch (error) {
           console.error('Sync failed', error);
         }
+        done.forEach((resolve) => resolve());
       } while (again && !stopped && online());
     } finally {
       running = false;
+      // Requests left over when the loop stopped (offline, or stopped) give up.
+      const left = waiting;
+      waiting = [];
+      left.forEach((resolve) => resolve());
     }
   }
 
-  function request() {
-    if (stopped || !online()) return;
+  function request(): Promise<void> {
+    if (stopped || !online()) return Promise.resolve();
+    const finished = new Promise<void>((resolve) => waiting.push(resolve));
     if (running) again = true;
     else void loop();
+    return finished;
   }
 
   const onVisibility = () => {
-    if (visible()) request();
+    if (visible()) void request();
   };
-  win.addEventListener('focus', request);
-  win.addEventListener('online', request);
+  const onEvent = () => void request();
+  win.addEventListener('focus', onEvent);
+  win.addEventListener('online', onEvent);
   doc.addEventListener('visibilitychange', onVisibility);
   const timer = win.setInterval(() => {
-    if (visible()) request();
+    if (visible()) void request();
   }, intervalMs);
 
-  request();
+  void request();
 
   return {
     request,
     stop() {
       stopped = true;
-      win.removeEventListener('focus', request);
-      win.removeEventListener('online', request);
+      win.removeEventListener('focus', onEvent);
+      win.removeEventListener('online', onEvent);
       doc.removeEventListener('visibilitychange', onVisibility);
       win.clearInterval(timer);
     },

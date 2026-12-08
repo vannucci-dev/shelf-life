@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { routeFromPath } from './routing';
+import { joinCodeFromPath, routeFromPath } from './routing';
 
 describe('routeFromPath', () => {
   it('maps /use-soon, with or without a trailing slash', () => {
@@ -19,5 +19,19 @@ describe('routeFromPath', () => {
     expect(routeFromPath('/')).toBe('inventory');
     expect(routeFromPath('')).toBe('inventory');
     expect(routeFromPath('/nowhere')).toBe('inventory');
+  });
+
+  it('maps invite links to the join page', () => {
+    expect(routeFromPath('/join/K7MPQ2')).toBe('join');
+    expect(routeFromPath('/join')).toBe('join');
+    expect(routeFromPath('/joinery')).toBe('inventory');
+  });
+});
+
+describe('joinCodeFromPath', () => {
+  it('reads the code from an invite link', () => {
+    expect(joinCodeFromPath('/join/K7MPQ2')).toBe('K7MPQ2');
+    expect(joinCodeFromPath('/join/k7mpq2/')).toBe('k7mpq2');
+    expect(joinCodeFromPath('/join')).toBe('');
   });
 });
