@@ -39,7 +39,12 @@ async function seed() {
     location: 'fridge',
     expiry_date: addDays(today, 2),
   });
-  await repo.items.create({ name: 'Peas', location: 'freezer', expiry_date: addDays(today, -1) });
+  await repo.items.create({
+    name: 'Peas',
+    location: 'freezer',
+    expiry_date: addDays(today, -1),
+    expiry_kind: 'use_by',
+  });
   await repo.items.create({ name: 'Cumin', location: 'spice_rack', expiry_kind: 'none' });
 }
 

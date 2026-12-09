@@ -47,6 +47,34 @@ describe('describeExpiry', () => {
     );
   });
 
+  it('keeps a past best-before amber for 7 days, then calls it Expired (design §3)', () => {
+    expect(describe_({ expiry_date: '2026-11-24' })).toMatchObject({
+      status: 'past_best_before',
+      badge: 'Past best before',
+      date: 'Best before 24 Nov',
+    });
+    expect(describe_({ expiry_date: '2026-11-23' })).toMatchObject({
+      status: 'expired',
+      badge: 'Expired',
+    });
+  });
+
+  it('gives no grace when an opened-item rule decides the date', () => {
+    const result = describe_({
+      category: 'dairy_milk',
+      expiry_date: '2026-12-20',
+      expiry_kind: 'best_before',
+      opened_at: '2026-11-25',
+    });
+    expect(result).toMatchObject({ status: 'expired', badge: 'Expired' });
+  });
+
+  it('calls an estimated date Expired the day after', () => {
+    expect(describe_({ expiry_date: '2026-11-30', expiry_kind: 'estimated' }).badge).toBe(
+      'Expired',
+    );
+  });
+
   it('marks estimated dates with "~" (Req 4.2)', () => {
     expect(describe_({ expiry_date: '2026-12-10', expiry_kind: 'estimated' }).date).toBe(
       'Good until ~ 10 Dec',

@@ -10,6 +10,12 @@ export interface DigestItem {
   name: string;
   /** Effective expiry, "YYYY-MM-DD". */
   expires: string;
+  /**
+   * Past its date and no longer fine to eat (design §3). False for a best-before
+   * date that passed 7 days ago or less. Missing from older database versions,
+   * where any past date counts as expired.
+   */
+  expired?: boolean;
 }
 
 const MAX_NAMES = 5;
@@ -26,11 +32,16 @@ function shorten(name: string, max = MAX_NAME_LENGTH): string {
   return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
 }
 
-type Group = 'Expired' | 'Today' | 'Tomorrow' | 'Soon';
+/** Design §3, as `due_digests()` marks it; any past date when the database doesn't say. */
+export function isExpired(item: DigestItem, digestDate: string): boolean {
+  return item.expired ?? dayNumber(item.expires) < dayNumber(digestDate);
+}
+
+type Group = 'Expired' | 'Past best before' | 'Today' | 'Tomorrow' | 'Soon';
 
 function groupOf(item: DigestItem, today: number): Group {
   const days = dayNumber(item.expires) - today;
-  if (days < 0) return 'Expired';
+  if (days < 0) return item.expired === false ? 'Past best before' : 'Expired';
   if (days === 0) return 'Today';
   if (days === 1) return 'Tomorrow';
   return 'Soon';

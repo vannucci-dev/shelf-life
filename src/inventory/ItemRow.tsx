@@ -1,5 +1,5 @@
 import type { IsoDate, Item } from '../domain';
-import { DaysTile, StatusChip, type TileText, type TileTone } from '../ui';
+import { DaysTile, PAST_TILE, StatusChip, type TileText, type TileTone } from '../ui';
 import { describeExpiry, type ExpiryDescription } from './describeExpiry';
 import { LOCATION_LABELS } from './locations';
 
@@ -23,11 +23,8 @@ function formatQuantity(item: Item): string {
 /** The tile's colour and, for a past best-before date, its wording (amber "Past", not red). */
 function tileFor(expiry: ExpiryDescription): { tone: TileTone; text?: TileText } {
   if (expiry.status === 'expiring_soon') return { tone: 'soon' };
-  if (expiry.status === 'expired') {
-    return expiry.badge === 'Past best before'
-      ? { tone: 'soon', text: { big: null, small: 'Past' } }
-      : { tone: 'expired' };
-  }
+  if (expiry.status === 'past_best_before') return { tone: 'soon', text: PAST_TILE };
+  if (expiry.status === 'expired') return { tone: 'expired' };
   return { tone: 'neutral' };
 }
 

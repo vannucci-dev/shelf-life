@@ -27,6 +27,16 @@ describe('pickDigestRecipe', () => {
     expect(pickDigestRecipe(rows, ['milk'])?.title).toBe('first');
   });
 
+  it('never suggests a recipe that uses an expired item (Req 10.10)', () => {
+    const rows = [
+      { recipes: [recipe('with-ham', ['ham', 'eggs']), recipe('eggs-only', ['eggs'])] },
+    ];
+    expect(pickDigestRecipe(rows, ['ham', 'eggs'], ['ham'])?.title).toBe('eggs-only');
+    expect(
+      pickDigestRecipe([{ recipes: [recipe('with-ham', ['ham'])] }], ['ham'], ['ham']),
+    ).toBeNull();
+  });
+
   it('prefers the newest answer, falling back to older ones', () => {
     const rows = [
       { created_at: 'new', recipes: [recipe('new', ['rice'])] },

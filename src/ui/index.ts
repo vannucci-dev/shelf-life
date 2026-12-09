@@ -4,7 +4,7 @@ export { BottomSheet } from './BottomSheet';
 export { Button } from './Button';
 export { Card, Row } from './Card';
 export { DaysTile } from './DaysTile';
-export { tileText, type TileText, type TileTone } from './tileText';
+export { PAST_TILE, tileText, type TileText, type TileTone } from './tileText';
 export { EmptyState } from './EmptyState';
 export { ScreenHeader } from './ScreenHeader';
 export { SegmentedControl, type Segment } from './SegmentedControl';

@@ -1,7 +1,15 @@
 import { addDays, daysBetween, toIsoDate, type IsoDate } from './dates';
 import type { Item, Location, ShelfLifeRule } from './types';
 
-export type ExpiryStatus = 'expired' | 'expiring_soon' | 'fresh';
+/**
+ * `past_best_before` is a printed best-before date that passed 7 days ago or
+ * less: still fine to eat, shown in amber. After that, and from the day after
+ * any other kind of date, the item is `expired` (red). Design §3.
+ */
+export type ExpiryStatus = 'expired' | 'past_best_before' | 'expiring_soon' | 'fresh';
+
+/** Days after a best-before date before the item counts as expired (design §3, Req 3.1). */
+export const BEST_BEFORE_GRACE_DAYS = 7;
 
 export interface ResolvedExpiry {
   date: IsoDate;
@@ -95,11 +103,14 @@ export function effectiveExpiry(
 }
 
 /**
- * Expiry status, computed on read (design §3, Req 3.1).
+ * Expiry status, computed on read (design §3, Req 3.1, 3.4).
  *
  * Uses `effective_expiry`, falling back to `expiry_date`. "Expiring soon" means
- * the date is today or within the next `soonDays` days. Returns null for items
- * with no date or `expiry_kind = 'none'` (Req 3.5).
+ * the date is today or within the next `soonDays` days. A past date is
+ * `past_best_before` for up to `BEST_BEFORE_GRACE_DAYS` days when it is the
+ * printed best-before date (not an opened-item rule, which makes
+ * `effective_expiry` earlier than `expiry_date`), and `expired` otherwise.
+ * Returns null for items with no date or `expiry_kind = 'none'` (Req 3.5).
  */
 export function expiryStatus(
   item: Pick<Item, 'expiry_kind' | 'expiry_date' | 'effective_expiry'>,
@@ -110,7 +121,15 @@ export function expiryStatus(
   const date = item.effective_expiry ?? item.expiry_date;
   if (!date) return null;
   const daysLeft = daysBetween(today, toIsoDate(date));
-  if (daysLeft < 0) return 'expired';
+  if (daysLeft < 0) {
+    const printedBestBefore =
+      item.expiry_kind === 'best_before' &&
+      !!item.expiry_date &&
+      toIsoDate(item.expiry_date) === toIsoDate(date);
+    return printedBestBefore && -daysLeft <= BEST_BEFORE_GRACE_DAYS
+      ? 'past_best_before'
+      : 'expired';
+  }
   if (daysLeft <= soonDays) return 'expiring_soon';
   return 'fresh';
 }

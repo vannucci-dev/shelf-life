@@ -192,7 +192,7 @@ Each slice is one PR that leaves the app working, built from the boards named in
   - Boards: Main (header and bar), AddItem.
   - _Req: 13.1–13.4, 5.3_
 
-- [ ] **26. Home**
+- [x] **26. Home**
   - Expiry status gets the 7-day best-before grace (`past_best_before`, design §3) in `expiryStatus` and `describeExpiry`, with unit tests for use-by, best-before, estimated and opened dates; `due_digests()` groups by the same rule in a migration.
   - Split `selectUseSoon` into due soon and expired. Green hero card "Use within N days" (N from settings) with its items as DaysTile rows and "Find recipes for these N", which opens Recipes with those items ticked first.
   - Red Expired card with a Remove button per item that records the item as thrown away, with an Undo toast; hidden when empty.

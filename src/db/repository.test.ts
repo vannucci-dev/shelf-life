@@ -205,6 +205,21 @@ describe('items.finish', () => {
   });
 });
 
+describe('items.restore', () => {
+  it('puts a thrown-away item back, for Undo', async () => {
+    const created = await repo.items.create({ name: 'Hummus', location: 'fridge' });
+    await repo.items.finish(created.id, 'discarded');
+    clock = '2026-12-03T18:05:00.000Z';
+
+    const restored = await repo.items.restore(created.id);
+
+    expect(restored).toMatchObject({ status: 'active', updated_at: clock });
+    expect(restored.finished_at).toBeUndefined();
+    expect(restored.field_updated_at).toMatchObject({ status: clock, finished_at: clock });
+    expect((await repo.items.listActive()).map((i) => i.id)).toEqual([created.id]);
+  });
+});
+
 describe('items.remove', () => {
   it('soft-deletes so the deletion can sync', async () => {
     const created = await repo.items.create({ name: 'Typo', location: 'pantry' });

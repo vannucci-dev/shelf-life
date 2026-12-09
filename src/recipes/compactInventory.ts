@@ -26,8 +26,9 @@ export interface CompactItem {
 }
 
 /**
- * Active items worth cooking with. Items past a use-by date are left out, since
- * they shouldn't be eaten; past best-before is fine and counts as expiring.
+ * Active items worth cooking with. Expired items (design §3) are left out, since
+ * they shouldn't be eaten (Req 10.10); a best-before date that passed 7 days ago
+ * or less is fine and counts as expiring.
  * Items with a quantity of 0 are used up.
  */
 export function toCompactInventory(
@@ -39,7 +40,8 @@ export function toCompactInventory(
   for (const item of items) {
     if (item.status !== 'active' || item.deleted_at || item.quantity === 0) continue;
     const status = expiryStatus(item, today, soonDays);
-    if (status === 'expired' && item.expiry_kind !== 'best_before') continue;
+    // Never cook expired food (Req 10.10); past best-before is fine for 7 days.
+    if (status === 'expired') continue;
     const date =
       item.expiry_kind === 'none' ? undefined : (item.effective_expiry ?? item.expiry_date);
     result.push({
@@ -50,7 +52,7 @@ export function toCompactInventory(
       quantity: item.quantity ?? null,
       unit: item.unit ?? null,
       days_left: date ? daysBetween(today, toIsoDate(date)) : null,
-      expiring: status === 'expired' || status === 'expiring_soon',
+      expiring: status === 'past_best_before' || status === 'expiring_soon',
       opened: !!item.opened_at,
     });
   }

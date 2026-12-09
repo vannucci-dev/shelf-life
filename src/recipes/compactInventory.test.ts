@@ -46,9 +46,10 @@ describe('toCompactInventory', () => {
     ]);
   });
 
-  it('leaves out food past its use-by date, used-up and finished items', () => {
+  it('leaves out expired food, used-up and finished items (Req 10.10)', () => {
     const list = [
       item({ name: 'Old chicken', expiry_kind: 'use_by', expiry_date: addDays(today, -1) }),
+      item({ name: 'Ancient rice', expiry_kind: 'best_before', expiry_date: addDays(today, -8) }),
       item({ name: 'Old crackers', expiry_kind: 'best_before', expiry_date: addDays(today, -5) }),
       item({ name: 'Empty jar', quantity: 0 }),
       item({ name: 'Eaten', status: 'consumed' }),

@@ -27,7 +27,8 @@ const names = (items: readonly Item[]) => items.map((i) => i.name);
 
 describe('filterItems (Req 6.2)', () => {
   const items = [
-    dated('Old milk', -1, { location: 'fridge' }),
+    dated('Old milk', -1, { location: 'fridge', expiry_kind: 'use_by' }),
+    dated('Crackers', -2),
     dated('Yoghurt', 2, { location: 'fridge' }),
     dated('Rice', 60),
     item('Cumin', { location: 'spice_rack', expiry_kind: 'none' }),
@@ -42,9 +43,10 @@ describe('filterItems (Req 6.2)', () => {
   });
 
   it('filters by expiry status, with undated items under "No date"', () => {
-    const by = (status: 'expired' | 'expiring_soon' | 'fresh' | 'none') =>
+    const by = (status: 'expired' | 'past_best_before' | 'expiring_soon' | 'fresh' | 'none') =>
       names(filterItems(items, { location: 'all', status }, today, 3));
     expect(by('expired')).toEqual(['Old milk']);
+    expect(by('past_best_before')).toEqual(['Crackers']);
     expect(by('expiring_soon')).toEqual(['Yoghurt']);
     expect(by('fresh')).toEqual(['Rice']);
     expect(by('none')).toEqual(['Cumin', 'Bread']);

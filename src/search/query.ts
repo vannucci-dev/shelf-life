@@ -14,6 +14,7 @@ export interface ItemFilters {
 
 export const STATUS_LABELS: Readonly<Record<StatusFilter, string>> = {
   expired: 'Expired',
+  past_best_before: 'Past best before',
   expiring_soon: 'Expiring soon',
   fresh: 'Fresh',
   none: 'No date',
