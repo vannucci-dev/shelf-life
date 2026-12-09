@@ -1,17 +1,15 @@
 import { expect, test } from '@playwright/test';
-import { openAddItem } from './nav';
+import { addManually } from './nav';
 
 test('add an item, use it up from its detail sheet, and it leaves the list', async ({ page }) => {
   await page.goto('/inventory');
   await expect(page.getByRole('region', { name: 'Nothing here yet' })).toBeVisible();
-  await openAddItem(page);
-
-  const sheet = page.getByRole('dialog', { name: 'Add item' });
-  await sheet.getByLabel('Name').fill('Eggs');
-  await sheet.getByLabel('Quantity').fill('1');
-  await sheet.getByLabel('Expiry date').fill('2099-01-15');
-  await sheet.getByLabel('Date type').selectOption('use_by');
-  await sheet.getByRole('button', { name: 'Add' }).click();
+  await addManually(page, {
+    name: 'Eggs',
+    quantity: '1',
+    date: { kind: 'use_by', value: '2099-01-15' },
+  });
+  await expect(page).toHaveURL(/\/inventory$/);
 
   const row = page.getByRole('listitem').filter({ hasText: 'Eggs' });
   await expect(row).toContainText('Jan 2099');
@@ -29,9 +27,7 @@ test('add an item, use it up from its detail sheet, and it leaves the list', asy
 
 test('move an item to the freezer and it survives a reload', async ({ page }) => {
   await page.goto('/inventory');
-  await openAddItem(page);
-  await page.getByRole('dialog').getByLabel('Name').fill('Bread');
-  await page.getByRole('dialog').getByRole('button', { name: 'Add' }).click();
+  await addManually(page, { name: 'Bread' });
 
   await page.getByRole('button', { name: /^Bread/ }).click();
   await page.getByRole('dialog', { name: 'Bread' }).getByRole('button', { name: /Where/ }).click();

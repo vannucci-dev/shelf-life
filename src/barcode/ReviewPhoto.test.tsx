@@ -41,9 +41,9 @@ function open(extract: ExtractRemote) {
   render(<App repository={repo} auth={null} sync={null} barcode={barcode} extract={extract} />);
 }
 
-function snap(card: HTMLElement, button: string) {
+function snap(container: HTMLElement, button: string) {
   // Each photo button opens the file input right after it.
-  const input = within(card).getByRole('button', { name: button }).nextElementSibling!;
+  const input = within(container).getByRole('button', { name: button }).nextElementSibling!;
   fireEvent.change(input, { target: { files: [new File(['x'], 'date.jpg')] } });
 }
 
@@ -57,7 +57,7 @@ beforeEach(() => {
   batchTray.clear();
 });
 
-describe('Photos on the scan review screen', () => {
+describe('Photos on Check your items', () => {
   it('reads the date from a photo (Req 9.2, design §4.2 step 5)', async () => {
     batchTray.add(BEANS, 'typed');
     const extract = {
@@ -74,23 +74,27 @@ describe('Photos on the scan review screen', () => {
     open(extract);
 
     const card = await screen.findByRole('listitem', { name: `Barcode ${BEANS}` });
-    await within(card).findByText(/Found on Open Food Facts/);
-    snap(card, 'Photo of date');
+    fireEvent.click(await within(card).findByRole('button', { name: /Add date/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Baked Beans' });
+    snap(sheet, 'Photo of the date');
 
-    await within(card).findByText('Read “BBE MAR 2028”.');
+    await within(sheet).findByText('Read “BBE MAR 2028”.');
     expect(extract.extract).toHaveBeenCalledWith('date', expect.any(Blob));
-    expect(within(card).getByLabelText('Expiry date')).toHaveValue('2028-03-31');
-    expect(within(card).getByLabelText('Date type')).toHaveValue('best_before');
+    expect(within(sheet).getByLabelText('Best before date')).toHaveValue('2028-03-31');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save date' }));
+    expect(within(card).getByRole('button', { name: /Best before Mar 2028/ })).toBeVisible();
   });
 
   it('says when a date photo could not be read, and changes nothing', async () => {
     batchTray.add(BEANS, 'typed');
     open({ extract: vi.fn(async () => ({ status: 'rate_limited' })) } as unknown as ExtractRemote);
     const card = await screen.findByRole('listitem', { name: `Barcode ${BEANS}` });
-    await within(card).findByText(/Found on Open Food Facts/);
-    snap(card, 'Photo of date');
-    await within(card).findByText(/a lot of photos/);
-    expect(within(card).getByLabelText('Expiry date')).toHaveValue('');
+    fireEvent.click(await within(card).findByRole('button', { name: /Add date/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Baked Beans' });
+    snap(sheet, 'Photo of the date');
+    await within(sheet).findByText(/a lot of photos/);
+    expect(within(sheet).getByLabelText('Best before date')).toHaveValue('');
+    expect(within(sheet).getByRole('button', { name: 'Save date' })).toBeDisabled();
   });
 
   it('fills an unknown code from a label photo and remembers it (Req 9.3)', async () => {
@@ -117,16 +121,15 @@ describe('Photos on the scan review screen', () => {
     open(extract);
 
     const card = await screen.findByRole('listitem', { name: `Barcode ${MYSTERY}` });
-    await within(card).findByText(/Not in Open Food Facts/);
-    snap(card, 'Photo of front label');
+    await within(card).findByText('We don’t know this one');
+    snap(card, 'Photo of label');
     await within(card).findByText(/Filled in from the label/);
     expect(extract.extract).toHaveBeenCalledWith('items', expect.any(Blob));
-    expect(within(card).getByLabelText('Name')).toHaveValue('Oat drink');
-    expect(within(card).getByLabelText('Location')).toHaveValue('pantry');
-    expect(within(card).getByLabelText('Quantity')).toHaveValue(1);
+    expect(within(card).getByLabelText('What is it?')).toHaveValue('Oat drink');
+    expect(within(card).getByLabelText('Location for Oat drink')).toHaveValue('pantry');
 
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 item' }));
-    await waitFor(() => expect(window.location.pathname).toBe('/inventory'));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
     expect(await repo.overrides.get(MYSTERY)).toMatchObject({ name: 'Oat drink' });
   });
 });

@@ -26,20 +26,23 @@ test('scans a code into the batch once, however long it stays in view', async ({
   await expect(page).toHaveURL(/\/scan$/);
   await expect(page.getByRole('heading', { name: 'Scan barcodes' })).toBeVisible();
 
-  const tray = page.getByRole('list', { name: 'Scanned barcodes' });
-  await expect(tray.getByRole('listitem')).toHaveCount(1, { timeout: 15_000 });
-  await expect(tray).toContainText(CODE);
+  await expect(page.getByRole('button', { name: 'Done · check 1 item' })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Scanned. 1 in this batch' }),
+  ).toBeVisible();
   // Chromium on Linux has no BarcodeDetector, so this exercises the zxing-wasm fallback,
   // whose wasm must come from our origin (it's precached for offline use), not a CDN.
-  await expect(page.locator('.viewfinder')).toHaveAttribute('data-reader', 'zxing');
+  await expect(page.getByLabel('Camera preview')).toHaveAttribute('data-reader', 'zxing');
   expect(offOrigin).toEqual([]);
 
+  // Still one after a second in view.
   await page.waitForTimeout(1000);
-  await expect(page.getByRole('group', { name: `Count of ${CODE}` })).toHaveText(/1/);
+  await expect(page.getByRole('button', { name: 'Done · check 1 item' })).toBeVisible();
 
-  // The batch survives leaving the scanner (until lookup turns it into items).
-  await page.getByRole('button', { name: 'Done' }).click();
-  await expect(page).toHaveURL(/\/inventory$/);
-  await openScanner(page);
-  await expect(tray).toContainText(CODE);
+  // Done hands the batch to Check your items.
+  await page.getByRole('button', { name: 'Done · check 1 item' }).click();
+  await expect(page).toHaveURL(/\/scan\/review$/);
+  await expect(page.getByRole('listitem', { name: `Barcode ${CODE}` })).toBeVisible();
 });

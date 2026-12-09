@@ -244,7 +244,7 @@ Type: **Plus Jakarta Sans** (400 to 800), self-hosted as woff2 in the precache s
 |------|--------|-------|
 | Home | Main, HomeEmpty, HomeOneItem, HomeLoading, HomeOffline | `/` (and `/use-soon`, kept for old notifications) |
 | Inventory | Inventory, InventoryEmpty, ItemDetail, ItemUsedUp | `/inventory` |
-| Adding food | AddItem (sheet), Scanner, CameraDenied, ReviewBatch, ReviewBatchLoading, ReviewNotFound, ReviewOffline, DuplicateCheck, DiscardConfirm, ManualAdd, PhotoReview, PhotoEstimated, PhotoFailed | `/scan`, `/review`, `/photo` |
+| Adding food | AddItem (sheet), Scanner, CameraDenied, ReviewBatch, ReviewBatchLoading, ReviewNotFound, ReviewOffline, DuplicateCheck, DiscardConfirm, ManualAdd, PhotoReview, PhotoEstimated, PhotoFailed | `/scan`, `/scan/review`, `/photo`, `/add` |
 | Recipes | Recipes, RecipesStale, RecipesLoading, RecipesEmpty, RecipesOffline, RecipesSaved, CookedIt | `/recipes` |
 | Settings and household | Settings, Household, Invite, DisplayName, Account, DeleteAccount, NotificationsBlocked, NotificationsIphone | `/settings` |
 | Sign-in and join | SignIn, SignInCode, JoinCode, JoinConfirm, JoinBringItems, JoinCodeError | `/sign-in`, `/join/<code>` |

@@ -35,26 +35,30 @@ describe('Inventory', () => {
     renderApp();
     const empty = await screen.findByRole('region', { name: 'Nothing here yet' });
     expect(within(empty).getByRole('button', { name: 'Scan your first item' })).toBeVisible();
-    fireEvent.click(within(empty).getByRole('button', { name: 'Add it yourself' }));
-    expect(screen.getByRole('dialog', { name: 'Add item' })).toBeInTheDocument();
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    fireEvent.click(within(empty).getByRole('button', { name: 'Add it yourself' }));
+    expect(await screen.findByRole('heading', { name: 'Add it yourself' })).toBeInTheDocument();
   });
 
   it('adds an item to the open location and shows it at once (Req 1.1, 1.2)', async () => {
     await repo.items.create({ name: 'Salt', location: 'spice_rack' });
     renderApp();
     fireEvent.click(await screen.findByRole('tab', { name: 'Pantry' }));
-    await openAddItem();
+    const form = await openAddItem();
 
-    const dialog = screen.getByRole('dialog', { name: 'Add item' });
-    expect(within(dialog).getByLabelText('Location')).toHaveValue('pantry');
-    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: ' Rice ' } });
-    fireEvent.change(within(dialog).getByLabelText('Quantity'), { target: { value: '2' } });
-    fireEvent.change(within(dialog).getByLabelText('Unit'), { target: { value: 'kg' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+    expect(within(form).getByRole('button', { name: 'Pantry' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.change(within(form).getByLabelText('Name'), { target: { value: ' Rice ' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'More quantity' }));
+    fireEvent.change(within(form).getByLabelText('Unit'), { target: { value: 'kg' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Add to Pantry' }));
 
+    // Back on Inventory, where it started.
     expect(await row('Rice')).toHaveTextContent('2 kg');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe('/inventory');
+    expect(screen.getByText('Rice added to the pantry')).toBeVisible();
     const [saved] = await repo.items.listActive('pantry');
     expect(saved).toMatchObject({ name: 'Rice', quantity: 2, unit: 'kg', expiry_kind: 'none' });
   });
@@ -62,8 +66,8 @@ describe('Inventory', () => {
   it('requires a name', async () => {
     renderApp();
     await openAddItem();
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Give the item a name.');
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Fridge' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Give it a name.');
     expect(await repo.items.listActive()).toHaveLength(0);
   });
 
@@ -301,7 +305,8 @@ describe('Item detail', () => {
 
   it('closes a sheet with Escape', async () => {
     renderApp();
-    await openAddItem();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add food' }));
+    expect(screen.getByRole('dialog', { name: 'Add food' })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

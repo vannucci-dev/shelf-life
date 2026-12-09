@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { fakeBackend, USER } from './fakeBackend';
-import { openAddItem } from '../nav';
+import { addManually } from '../nav';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -26,11 +26,7 @@ test('sign in, edit offline, and the change syncs when the connection returns', 
   backend.offline = true;
   await expect(page.getByRole('status').filter({ hasText: 'Offline' })).toBeVisible();
   await page.getByRole('link', { name: 'Inventory' }).click();
-  await openAddItem(page);
-  const sheet = page.getByRole('dialog', { name: 'Add item' });
-  await sheet.getByLabel('Name').fill('Oat milk');
-  await sheet.getByLabel('Quantity').fill('2');
-  await sheet.getByRole('button', { name: 'Add' }).click();
+  await addManually(page, { name: 'Oat milk', quantity: '2' });
   const row = page.getByRole('listitem').filter({ hasText: 'Oat milk' });
   await expect(row).toBeVisible();
   await row.getByRole('button').click();

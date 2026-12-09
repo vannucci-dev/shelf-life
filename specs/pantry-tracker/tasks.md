@@ -208,7 +208,7 @@ Each slice is one PR that leaves the app working, built from the boards named in
   - Boards: Inventory, InventoryEmpty, ItemDetail, ItemUsedUp.
   - _Req: 1.3–1.6, 6.1–6.3, 11.13_
 
-- [ ] **28. Adding food**
+- [x] **28. Adding food**
   - Scanner restyle (camera view, batch counter, Done) and the camera-blocked state.
   - Check your items: per-row location, "×2" counts, lookup loading, not found (photo of the label or type it, remembered next time), offline (known codes only). No header caption; X on the right asks "Discard N scanned items?" first.
   - Duplicate sheet on a row that matches an item already in the inventory: Add to the one I have / Keep separate / Remove scan.

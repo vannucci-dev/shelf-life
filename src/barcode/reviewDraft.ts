@@ -97,6 +97,19 @@ export function estimateFor(
   return estimateExpiry(rules, draft.category || undefined, draft.location, today);
 }
 
+/** "5012345678900" → "5 012345 678900", as printed under an EAN-13. */
+export function formatBarcode(code: string): string {
+  return code.length === 13 ? `${code[0]} ${code.slice(1, 7)} ${code.slice(7)}` : code;
+}
+
+/**
+ * The name an item scanned offline gets until its barcode is looked up
+ * (ReviewOffline board: "Name comes when online"). `useWaitingNames` replaces it.
+ */
+export function waitingName(code: string): string {
+  return `Barcode ${formatBarcode(code)}`;
+}
+
 export type DraftProblem = 'name' | 'quantity';
 
 export function validateDraft(draft: Draft): DraftProblem | null {

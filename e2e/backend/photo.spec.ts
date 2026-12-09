@@ -54,19 +54,23 @@ test('a photo is read into drafts, a doubtful one is fixed, and both are added',
     buffer: await bigPhoto(page, 4032, 3024),
   });
 
-  await expect(page.getByText('Found 2 items.')).toBeVisible();
-  const first = page.getByRole('listitem', { name: 'Draft 1' });
-  const second = page.getByRole('listitem', { name: 'Draft 2' });
-  await expect(first.getByLabel('Name')).toHaveValue('Greek yoghurt');
-  await expect(first.getByLabel('Expiry date')).toHaveValue('2099-02-03');
-  await expect(second.getByText('Not sure about this one. Please check it.')).toBeVisible();
-  await second.getByLabel('Name').fill('Cheddar');
+  await expect(page.getByText('We found 2 items')).toBeVisible();
+  const first = page.getByRole('region', { name: 'Item 1' });
+  const second = page.getByRole('region', { name: 'Item 2' });
+  await expect(first.getByRole('button', { name: /^Name Greek yoghurt/ })).toBeVisible();
+  await expect(first.getByRole('button', { name: /^Use by 3 Feb 2099/ })).toBeVisible();
+  // The name was hard to read: marked Check, and fixed in its sheet.
+  await second.getByRole('button', { name: /^Name Chedar, Check/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Name' });
+  await expect(sheet).toContainText('Not sure about this one');
+  await sheet.getByLabel('Name').fill('Cheddar');
+  await sheet.getByRole('button', { name: 'Done' }).click();
 
   await page.getByLabel(/Keep a small thumbnail/).check();
   await page.getByRole('button', { name: 'Add 2 items' }).click();
 
+  await expect(page.getByRole('status').filter({ hasText: '2 items added' })).toBeVisible();
   await expect(page).toHaveURL(/\/inventory$/);
-  await expect(page.getByRole('tab', { name: 'Fridge' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.inventory-row', { hasText: 'Greek yoghurt' })).toContainText(
     'Use by 3 Feb 2099',
   );
@@ -122,9 +126,12 @@ test('a failed read can be retried with the same photo', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('Something went wrong reading the photo.');
   await page.getByRole('button', { name: 'Try again' }).click();
 
-  const card = page.getByRole('listitem', { name: 'Draft 1' });
-  await expect(card.getByLabel('Name')).toHaveValue('Smoked paprika');
-  await expect(card.getByLabel('Location')).toHaveValue('spice_rack');
+  const item = page.getByRole('region', { name: 'What we read' });
+  await expect(item.getByRole('button', { name: /^Name Smoked paprika/ })).toBeVisible();
+  await expect(item.getByRole('button', { name: 'Spices' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   expect(backend.calls).toHaveLength(2);
   expect(backend.calls[1]!.body).toEqual(backend.calls[0]!.body);
 });

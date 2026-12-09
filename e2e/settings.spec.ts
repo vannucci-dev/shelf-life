@@ -1,15 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { openAddItem } from './nav';
+import { addManually } from './nav';
 
 test('settings save across reloads and export downloads a CSV', async ({ page }) => {
   await page.goto('/inventory');
-  await openAddItem(page);
-  const sheet = page.getByRole('dialog', { name: 'Add item' });
-  await sheet.getByLabel('Name').fill('Rice, basmati');
-  await sheet.getByLabel('Location').selectOption('pantry');
-  await sheet.getByRole('button', { name: 'Add' }).click();
-  await expect(sheet).toBeHidden();
+  await addManually(page, { name: 'Rice, basmati', location: 'pantry' });
 
   await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page).toHaveURL(/\/settings$/);
