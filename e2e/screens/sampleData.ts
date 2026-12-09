@@ -68,8 +68,11 @@ const SAMPLES: Sample[] = [
   { name: 'Cumin', location: 'spice_rack', expiry_kind: 'none' },
 ];
 
-/** Puts the sample items on the fake server, as if synced from the household's phones. */
-export function seedSamples(backend: FakeBackend) {
+/**
+ * Puts the sample items on the fake server, as if synced from the household's
+ * phones. `only` limits it to the named items (HomeOneItem has just one).
+ */
+export function seedSamples(backend: FakeBackend, only?: readonly string[]) {
   backend.household.members.push({
     user_id: ALEX,
     name: 'Alex',
@@ -77,6 +80,7 @@ export function seedSamples(backend: FakeBackend) {
     joined_at: '2026-12-02T09:00:00Z',
   });
   SAMPLES.forEach((s, i) => {
+    if (only && !only.includes(s.name)) return;
     const at = s.addedAt ? `2026-12-08T${s.addedAt}:00` : '2026-12-01T12:00:00';
     const atIso = new Date(at).toISOString();
     const fields = ['name', 'location', 'expiry_kind', 'source', 'status'];

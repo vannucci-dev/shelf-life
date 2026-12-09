@@ -230,6 +230,15 @@ export function createRepository(db: ShelfLifeDB, options: RepositoryOptions) {
       return writeItem(id, (item, at) => ({ ...item, status: reason, finished_at: at }));
     },
 
+    /** Undoes `finish`: the item is active again, as it was (the Undo on Home's Remove). */
+    restore(id: string): Promise<Item> {
+      return writeItem(id, (item) => {
+        const next: Item = { ...item, status: 'active' };
+        delete next.finished_at;
+        return next;
+      });
+    },
+
     /** Soft delete, for entries added by mistake. Use `finish` for food that is used or thrown away. */
     async remove(id: string): Promise<void> {
       await writeItem(id, (item, at) => ({ ...item, deleted_at: at }));

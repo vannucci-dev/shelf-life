@@ -28,7 +28,8 @@ type ExpiryFields = Pick<
  * What an item row shows about its expiry (Req 3.1, 3.4, 4.2).
  *
  * Use-by dates are about safety and best-before dates about quality (Req 3.4),
- * so a past best-before reads "Past best before" rather than "Expired".
+ * so a past best-before reads "Past best before" (amber) for 7 days and only
+ * then "Expired" (design §3).
  * Estimated dates carry "~" (Req 4.2). Items with no expiry show nothing (Req 3.5).
  */
 export function describeExpiry(
@@ -51,12 +52,8 @@ export function describeExpiry(
 
   let badge: string | null = null;
   if (status === 'expiring_soon') badge = 'Use soon';
-  else if (status === 'expired') {
-    badge =
-      item.expiry_kind === 'best_before' && resolved.basis === 'printed'
-        ? 'Past best before'
-        : 'Expired';
-  }
+  else if (status === 'past_best_before') badge = 'Past best before';
+  else if (status === 'expired') badge = 'Expired';
 
   return { status, badge, date: `${prefix} ${label}`, iso: resolved.date };
 }

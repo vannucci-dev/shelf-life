@@ -143,7 +143,7 @@ describe('expiryStatus', () => {
   });
 
   it('falls back to expiry_date when effective_expiry is not set', () => {
-    expect(expiryStatus({ expiry_kind: 'best_before', expiry_date: '2026-11-01' }, today, 3)).toBe(
+    expect(expiryStatus({ expiry_kind: 'use_by', expiry_date: '2026-11-01' }, today, 3)).toBe(
       'expired',
     );
   });
@@ -160,5 +160,44 @@ describe('expiryStatus', () => {
   it('has no status for kind none or a missing date (Req 3.5)', () => {
     expect(expiryStatus({ expiry_kind: 'none', expiry_date: '2026-11-01' }, today, 3)).toBeNull();
     expect(expiryStatus({ expiry_kind: 'best_before' }, today, 3)).toBeNull();
+  });
+
+  describe('best-before grace (design §3, Req 3.1, 3.4)', () => {
+    const bestBefore = (date: string) => ({
+      expiry_kind: 'best_before' as const,
+      expiry_date: date,
+    });
+
+    it.each([
+      ['2026-11-27', 'past_best_before'],
+      ['2026-11-21', 'past_best_before'],
+      ['2026-11-20', 'expired'],
+    ])('a printed best-before of %s is %s', (date, status) => {
+      expect(expiryStatus(bestBefore(date), today, 3)).toBe(status);
+    });
+
+    it('a best-before with a matching effective_expiry still gets the grace', () => {
+      const item = { ...bestBefore('2026-11-25'), effective_expiry: '2026-11-25' };
+      expect(expiryStatus(item, today, 3)).toBe('past_best_before');
+    });
+
+    it('use-by dates are expired the day after, with no grace', () => {
+      expect(expiryStatus(at('2026-11-27'), today, 3)).toBe('expired');
+    });
+
+    it('estimated dates are expired the day after', () => {
+      expect(expiryStatus({ expiry_kind: 'estimated', expiry_date: '2026-11-27' }, today, 3)).toBe(
+        'expired',
+      );
+    });
+
+    it('an opened-item rule decides with no grace, even on a best-before item', () => {
+      const opened = {
+        expiry_kind: 'best_before' as const,
+        expiry_date: '2027-03-01',
+        effective_expiry: '2026-11-27',
+      };
+      expect(expiryStatus(opened, today, 3)).toBe('expired');
+    });
   });
 });

@@ -105,3 +105,54 @@ export const CameraIcon = (p: P) => (
     <circle cx="12" cy="13" r="3.5" />
   </Icon>
 );
+
+export const CheckIcon = (p: P) => (
+  <Icon size={26} strokeWidth={2.4} {...p}>
+    <path d="M20 6 9 17l-5-5" />
+  </Icon>
+);
+
+export const ChevronRightIcon = (p: P) => (
+  <Icon size={18} strokeWidth={2.2} {...p}>
+    <path d="m9 18 6-6-6-6" />
+  </Icon>
+);
+
+export const WifiOffIcon = (p: P) => (
+  <Icon size={15} strokeWidth={2.2} {...p}>
+    <path d="M2 2l20 20" />
+    <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+    <path d="M5 13a10 10 0 0 1 5.2-2.7" />
+    <path d="M19 13a10 10 0 0 0-2.3-1.7" />
+    <path d="M2 8.8a15 15 0 0 1 4.2-2.6" />
+    <path d="M22 8.8A15 15 0 0 0 10.7 5" />
+    <path d="M12 20h.01" />
+  </Icon>
+);
+
+/** The app's mark: a lime with a quarter missing and three clock ticks in the gap. */
+export const LimeLogo = ({ size = 112 }: P) => (
+  <svg width={size} height={size} viewBox="18 18 164 164" aria-hidden="true" focusable="false">
+    <defs>
+      <clipPath id="lime-logo-clip">
+        <path d="M100 100 L200 100 L200 200 L0 200 L0 0 L100 0 Z" />
+      </clipPath>
+    </defs>
+    <g clipPath="url(#lime-logo-clip)">
+      <circle cx="100" cy="100" r="76" fill="#2f6b4f" />
+      <circle cx="100" cy="100" r="66" fill="#7fb596" />
+      <g stroke="#f7f5ef" strokeWidth="5" strokeLinecap="round">
+        <line x1="100" y1="100" x2="141" y2="141" />
+        <line x1="100" y1="100" x2="100" y2="158" />
+        <line x1="100" y1="100" x2="59" y2="141" />
+        <line x1="100" y1="100" x2="42" y2="100" />
+        <line x1="100" y1="100" x2="59" y2="59" />
+      </g>
+    </g>
+    <g stroke="#2f6b4f" strokeWidth="6" strokeLinecap="round">
+      <line x1="119.9" y1="52" x2="126" y2="37.2" />
+      <line x1="136.8" y1="63.2" x2="148.1" y2="51.9" />
+      <line x1="148" y1="80.1" x2="162.8" y2="74" />
+    </g>
+  </svg>
+);

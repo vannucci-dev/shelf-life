@@ -29,13 +29,13 @@ async function shot(page: Page, name: string) {
 
 test('Main: Home with the header and bottom bar', async ({ page }) => {
   await open(page, '/');
-  await expect(page.getByRole('list', { name: 'Use soon items' })).toContainText('Added by Alex');
+  await expect(page.getByRole('region', { name: 'Use within 3 days' })).toContainText('Milk');
   await shot(page, 'main-home');
 });
 
 test('AddItem: the Add food sheet', async ({ page }) => {
   await open(page, '/');
-  await expect(page.getByRole('list', { name: 'Use soon items' })).toContainText('Milk');
+  await expect(page.getByRole('region', { name: 'Use within 3 days' })).toContainText('Milk');
   await openAddFood(page);
   await expect(page.getByRole('dialog', { name: 'Add food' })).toContainText('Alex at 09:14');
   await shot(page, 'add-food');

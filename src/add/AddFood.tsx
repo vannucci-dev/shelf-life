@@ -11,6 +11,8 @@ interface Props {
   open: boolean;
   /** The location the manual form starts on: the Inventory tab that was open, or the fridge. */
   defaultLocation: Location;
+  /** Opens straight on the item form (Home's "Add it yourself"). */
+  startManual?: boolean;
   onClose: () => void;
   onScan: () => void;
   onPhoto: () => void;
@@ -35,11 +37,19 @@ function addedToday(items: readonly Item[] | null, today: string): Item[] {
  * Scan barcode first, then Add it yourself and Use a photo, then what was added today.
  * "Add it yourself" swaps the sheet for the item form.
  */
-export function AddFood({ open, defaultLocation, onClose, onScan, onPhoto }: Props) {
+export function AddFood({
+  open,
+  defaultLocation,
+  startManual = false,
+  onClose,
+  onScan,
+  onPhoto,
+}: Props) {
   const repo = useRepository();
   const addedBy = useAddedBy();
   const { items } = useInventory();
-  const [manual, setManual] = useState(false);
+  const [manualChosen, setManual] = useState(false);
+  const manual = manualChosen || startManual;
   const [notice, setNotice] = useState<string | null>(null);
   const today = toLocalIsoDate();
 

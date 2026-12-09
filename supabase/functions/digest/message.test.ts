@@ -21,6 +21,19 @@ describe('digest message', () => {
     });
   });
 
+  it('keeps a best-before within its 7-day grace out of Expired (design §3)', () => {
+    const message = digestMessage(
+      [
+        { name: 'Ham', expires: '2026-12-06', expired: true },
+        { name: 'Crackers', expires: '2026-12-01', expired: false },
+        { name: 'Milk', expires: '2026-12-08', expired: false },
+      ],
+      3,
+      '2026-12-07',
+    );
+    expect(message.body).toBe('Expired: Ham\nPast best before: Crackers\nTomorrow: Milk');
+  });
+
   it('says "1 item" for a single item', () => {
     const message = digestMessage([{ name: 'Cream', expires: '2026-12-07' }], 1, '2026-12-07');
     expect(message.title).toBe('1 item to use soon');

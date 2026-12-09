@@ -5,6 +5,7 @@ import { getAuthService, type AuthService } from './auth/authService.ts';
 import { ReviewScreen } from './barcode/ReviewScreen.tsx';
 import { getBarcodeRemote, type BarcodeRemote } from './barcode/remote.ts';
 import { getRepository, type Repository } from './db';
+import { HomeScreen } from './home/HomeScreen.tsx';
 import { RemovedNotice } from './household/RemovedNotice.tsx';
 import { HouseholdContext } from './household/householdContext.ts';
 import { JoinScreen } from './household/JoinScreen.tsx';
@@ -24,6 +25,7 @@ import {
   ScreenHeader,
   SearchIcon,
   SegmentedControl,
+  WifiOffIcon,
   type BarTab,
   type Segment,
 } from './ui';
@@ -43,7 +45,6 @@ import { SettingsScreen } from './settings/SettingsScreen.tsx';
 import { getSyncRemote, type SyncRemote } from './sync/remote.ts';
 import { SyncNowContext, SyncStatusContext } from './sync/syncStatus.ts';
 import { useSync } from './sync/useSync.ts';
-import { UseSoonScreen } from './use-soon/UseSoonScreen.tsx';
 
 const LOCATION_SEGMENTS: readonly Segment[] = (Object.keys(LOCATION_LABELS) as Location[]).map(
   (id) => ({ id, label: LOCATION_LABELS[id] }),
@@ -113,13 +114,22 @@ export function App({
     sync === undefined ? getSyncRemote() : sync,
   );
   usePushRefresh(auth === undefined ? getAuthService() : auth, push);
-  const [adding, setAdding] = useState(false);
+  /** The Add food sheet: closed, its menu, or straight on the item form. */
+  const [adding, setAdding] = useState<false | 'menu' | 'manual'>(false);
 
   const offline = !online && (
     <span className="offline-badge" role="status">
+      <WifiOffIcon />
       Offline
     </span>
   );
+
+  // Audio may only start from a tap, so unlock the scan beep before opening the scanner.
+  const startScan = () => {
+    primeScanFeedback();
+    setAdding(false);
+    navigate('scan');
+  };
 
   /** A screen: the shared header over its content, labelled by the heading. */
   const page = (
@@ -241,13 +251,21 @@ export function App({
           </>
         );
       default:
-        // Home, and /use-soon from notifications (Req 5.3). Task 26 builds the real Home.
+        // Home, and /use-soon from notifications (Req 5.3).
         return page(
           'home-heading',
           'Shelf Life',
           <>
             <PushPrompt />
-            <UseSoonScreen />
+            <HomeScreen
+              online={online}
+              onScan={startScan}
+              onAddManually={() => setAdding('manual')}
+              recipesHref={ROUTE_PATHS.recipes}
+              onRecipes={() => navigate('recipes')}
+              joinHref={ROUTE_PATHS.join}
+              onJoin={() => navigate('join')}
+            />
           </>,
         );
     }
@@ -270,20 +288,16 @@ export function App({
                       active={BAR_TAB[route] ?? null}
                       hrefs={BAR_HREFS}
                       onNavigate={(tab) => navigate(tab)}
-                      onAdd={() => setAdding(true)}
+                      onAdd={() => setAdding('menu')}
                     />
                   )}
 
                   <AddFood
-                    open={adding}
+                    open={adding !== false}
+                    startManual={adding === 'manual'}
                     defaultLocation={selected}
                     onClose={() => setAdding(false)}
-                    onScan={() => {
-                      // Audio may only start from a tap, so unlock the scan beep here.
-                      primeScanFeedback();
-                      setAdding(false);
-                      navigate('scan');
-                    }}
+                    onScan={startScan}
                     onPhoto={() => {
                       setAdding(false);
                       navigate('photo');

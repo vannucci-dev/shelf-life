@@ -43,13 +43,17 @@ function asCandidate(value: unknown): Candidate | null {
 /**
  * The recipe to suggest with today's items: from the newest cached answer
  * that has one, the recipe using the most of those items (ties keep the
- * cached ranking). `null` when no cached recipe uses any of them.
+ * cached ranking). `null` when no cached recipe uses any of them. A recipe
+ * that uses an expired item is never suggested (Req 10.10), even if the
+ * cache was written before the item expired.
  */
 export function pickDigestRecipe(
   rows: readonly CachedSuggestions[],
   itemIds: readonly string[],
+  expiredIds: readonly string[] = [],
 ): DigestRecipe | null {
-  const wanted = new Set(itemIds);
+  const expired = new Set(expiredIds);
+  const wanted = new Set(itemIds.filter((id) => !expired.has(id)));
   if (wanted.size === 0) return null;
   for (const row of rows) {
     if (!Array.isArray(row.recipes)) continue;
@@ -57,7 +61,7 @@ export function pickDigestRecipe(
     let bestOverlap = 0;
     for (const raw of row.recipes) {
       const recipe = asCandidate(raw);
-      if (!recipe) continue;
+      if (!recipe || recipe.uses_items.some((id) => expired.has(id))) continue;
       const overlap = new Set(recipe.uses_items.filter((id) => wanted.has(id))).size;
       if (overlap > bestOverlap) {
         best = recipe;

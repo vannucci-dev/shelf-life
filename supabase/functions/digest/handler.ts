@@ -6,7 +6,7 @@ import type {
   StoredSubscription,
   VapidKeys,
 } from '../_shared/webPush.ts';
-import { digestMessage, type DigestItem } from './message.ts';
+import { digestMessage, isExpired, type DigestItem } from './message.ts';
 import { pickDigestRecipe, type CachedSuggestions } from './recipe.ts';
 
 /** One row of `due_digests()`: a user to notify now, already marked as sent. */
@@ -109,6 +109,7 @@ export async function handleDigest(req: Request, deps: DigestDeps): Promise<Resp
       const recipe = pickDigestRecipe(
         cached.get(digest.household_id) ?? [],
         items.flatMap((i) => (i.id ? [i.id] : [])),
+        items.flatMap((i) => (i.id && isExpired(i, digest.digest_date) ? [i.id] : [])),
       );
       if (recipe) totals.recipes += 1;
       const payload = digestMessage(items, digest.item_count, digest.digest_date, recipe);

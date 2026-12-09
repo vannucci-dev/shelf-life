@@ -39,3 +39,6 @@ export function tileText(date: IsoDate | null | undefined, today: IsoDate): Tile
   const [y, m] = date.split('-').map(Number) as [number, number];
   return { big: SHORT_MONTHS[m - 1]!, small: String(y) };
 }
+
+/** The amber tile for a best-before date in its 7-day grace (design §3). */
+export const PAST_TILE: TileText = { big: null, small: 'Past' };
