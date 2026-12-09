@@ -31,8 +31,12 @@ function household() {
   return server;
 }
 
+/** The quantity on the item's row. */
 function quantityOf(name: string) {
-  return within(screen.getByRole('group', { name: `Quantity of ${name}` })).getByRole('status');
+  return screen
+    .getByText(name, { selector: '.row-title' })
+    .closest('li')!
+    .querySelector('.row-meta')!;
 }
 
 describe('live household sync', () => {
@@ -61,7 +65,9 @@ describe('live household sync', () => {
     render(
       <App repository={testRepository()} auth={fakeAuth(BEN)} sync={server.remoteFor(BEN.id)} />,
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'One less Eggs' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Eggs/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Eggs' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'One less Eggs' }));
     await waitFor(() => expect(quantityOf('Eggs')).toHaveTextContent('5'));
 
     await waitFor(() => expect(server.row('items', ann.eggs.id)?.quantity).toBe(5), {

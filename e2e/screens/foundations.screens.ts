@@ -43,14 +43,14 @@ test('AddItem: the Add food sheet', async ({ page }) => {
 
 test('Inventory with the header, location control and rows', async ({ page }) => {
   await open(page, '/inventory');
-  await expect(page.getByRole('list', { name: 'Fridge items' })).toContainText('Added by Alex');
+  await expect(page.getByRole('list', { name: 'Fridge items' })).toContainText('added by Alex');
   await shot(page, 'inventory');
 });
 
 test('An item in the bottom sheet', async ({ page }) => {
   await open(page, '/inventory');
   await page.getByRole('button', { name: /Milk/ }).first().click();
-  await expect(page.getByRole('dialog', { name: 'Edit Milk' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Milk' })).toBeVisible();
   await shot(page, 'item-sheet');
 });
 

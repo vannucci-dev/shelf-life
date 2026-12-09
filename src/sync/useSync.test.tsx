@@ -38,7 +38,7 @@ describe('sync in the app', () => {
     render(
       <App repository={testRepository()} auth={fakeAuth()} sync={server.remoteFor(user.id)} />,
     );
-    expect(await screen.findByText('Nothing in the fridge yet.')).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Nothing here yet' })).toBeInTheDocument();
     expect(server.calls).toEqual([]);
   });
 

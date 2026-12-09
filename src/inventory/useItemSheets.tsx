@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { FinishReason } from '../db';
-import { LOCATIONS, type Item, type Location } from '../domain';
+import { LOCATIONS, toLocalIsoDate, type Item, type Location } from '../domain';
 import { useAddedBy } from '../household/members';
-import { BottomSheet } from '../ui';
+import { BottomSheet, CheckIcon } from '../ui';
+import { ItemDetail } from './ItemDetail';
 import { ItemForm, type ItemFormValues } from './ItemForm';
 import { LOCATION_LABELS } from './locations';
 import { useRepository } from './repositoryContext';
 
-type Panel = { kind: 'edit'; item: Item } | { kind: 'used-up'; item: Item } | null;
+/** Which view of the item sheet is up: its detail, the full form, or the location picker. */
+type View = 'detail' | 'edit' | 'move';
 
 interface Notice {
   text: string;
@@ -24,16 +26,35 @@ const FINISHED_MESSAGE: Record<FinishReason, string> = {
 const NOTICE_MS = 4000;
 const UNDO_NOTICE_MS = 6000;
 
+/** The item with this id, kept current as it changes (sync included). */
+function useLiveItem(id: string | null): Item | null {
+  const repo = useRepository();
+  const [item, setItem] = useState<Item | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    return repo.watch(
+      () => repo.items.get(id),
+      (found) => setItem(found ?? null),
+    );
+  }, [repo, id]);
+  return item && item.id === id ? item : null;
+}
+
 /**
- * The item sheets (edit, move, finish, and "Used up?" at zero) and the toast,
- * shared by every list of items: Inventory, Search and Home (Req 1.2–1.6).
- * Render `ui` once next to the list.
+ * The item detail sheet (board ItemDetail), with its form and location picker,
+ * the "<item> is finished?" sheet at zero (board ItemUsedUp), and the toast.
+ * Shared by Inventory and Home (Req 1.3–1.6). Render `ui` once next to the list.
  */
 export function useItemSheets(refresh: () => void) {
   const repo = useRepository();
   const addedBy = useAddedBy();
-  const [panel, setPanel] = useState<Panel>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [view, setView] = useState<View>('detail');
+  const [zero, setZero] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [soonDays, setSoonDays] = useState<number | null>(null);
+  const item = useLiveItem(openId);
+  const today = toLocalIsoDate();
 
   useEffect(() => {
     if (!notice) return;
@@ -41,13 +62,31 @@ export function useItemSheets(refresh: () => void) {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const close = () => setPanel(null);
-  const open = useCallback((item: Item) => setPanel({ kind: 'edit', item }), []);
+  useEffect(() => {
+    if (openId === null) return;
+    let active = true;
+    void repo.settings.get().then((s) => active && setSoonDays(s.expiring_soon_days));
+    return () => {
+      active = false;
+    };
+  }, [repo, openId]);
 
-  async function save(item: Item, values: ItemFormValues) {
-    // The location changes through "Move to", not the form.
+  const close = useCallback(() => {
+    setOpenId(null);
+    setView('detail');
+    setZero(false);
+  }, []);
+
+  const open = useCallback((target: Item) => {
+    setOpenId(target.id);
+    setView('detail');
+    setZero(false);
+  }, []);
+
+  async function save(target: Item, values: ItemFormValues) {
+    // The location changes through "Where", not the form.
     const { name, quantity, unit, expiry_date, expiry_kind, opened_at, notes } = values;
-    const updated = await repo.items.update(item.id, {
+    const updated = await repo.items.update(target.id, {
       name,
       quantity,
       unit,
@@ -57,45 +96,51 @@ export function useItemSheets(refresh: () => void) {
       notes,
     });
     refresh();
-    if (updated.quantity === 0 && item.quantity !== 0) setPanel({ kind: 'used-up', item: updated });
-    else close();
+    setView('detail');
+    if (updated.quantity === 0 && target.quantity !== 0) setZero(true);
   }
 
-  async function move(item: Item, to: Location) {
-    await repo.items.move(item.id, to);
-    close();
-    refresh();
-    setNotice({ text: `${item.name} moved to the ${LOCATION_LABELS[to].toLowerCase()}` });
+  async function move(target: Item, to: Location) {
+    if (to !== target.location) {
+      await repo.items.move(target.id, to);
+      refresh();
+      setNotice({ text: `${target.name} moved to the ${LOCATION_LABELS[to].toLowerCase()}` });
+    }
+    setView('detail');
   }
 
   /** Marks an item used up or thrown away. `undoable` adds Undo to the toast. */
   const finish = useCallback(
-    async (item: Item, reason: FinishReason, undoable = false) => {
-      await repo.items.finish(item.id, reason);
-      setPanel(null);
+    async (target: Item, reason: FinishReason, undoable = false) => {
+      await repo.items.finish(target.id, reason);
+      close();
       refresh();
       setNotice({
-        text: `${item.name} ${FINISHED_MESSAGE[reason]}`,
+        text: `${target.name} ${FINISHED_MESSAGE[reason]}`,
         undo: undoable
           ? async () => {
-              await repo.items.restore(item.id);
+              await repo.items.restore(target.id);
               refresh();
             }
           : undefined,
       });
     },
-    [repo, refresh],
+    [repo, refresh, close],
   );
 
-  const step = useCallback(
-    async (item: Item, delta: 1 | -1) => {
-      const next = Math.max(0, (item.quantity ?? 0) + delta);
-      const updated = await repo.items.update(item.id, { quantity: next });
-      refresh();
-      if (next === 0) setPanel({ kind: 'used-up', item: updated });
-    },
-    [repo, refresh],
-  );
+  async function step(target: Item, delta: 1 | -1) {
+    const next = Math.max(0, (target.quantity ?? 0) + delta);
+    await repo.items.update(target.id, { quantity: next });
+    refresh();
+    if (next === 0) setZero(true);
+  }
+
+  async function toggleOpened(target: Item) {
+    await repo.items.update(target.id, { opened_at: target.opened_at ? null : today });
+    refresh();
+  }
+
+  const by = item ? addedBy(item) : null;
 
   const ui: ReactNode = (
     <>
@@ -118,75 +163,86 @@ export function useItemSheets(refresh: () => void) {
         </div>
       )}
 
-      {panel?.kind === 'edit' && (
-        <BottomSheet title={`Edit ${panel.item.name}`} onClose={close}>
-          {addedBy(panel.item) && (
-            <p className="muted item-added-by-line">{addedBy(panel.item)!.text}</p>
-          )}
-          <ItemForm
-            item={panel.item}
-            defaultLocation={panel.item.location}
-            submitLabel="Save"
-            onSubmit={(values) => save(panel.item, values)}
-            onCancel={close}
+      {item && soonDays !== null && view === 'detail' && (
+        <BottomSheet
+          title={item.name}
+          onClose={close}
+          closeButton
+          className="sheet-tall item-detail"
+        >
+          <ItemDetail
+            item={item}
+            today={today}
+            soonDays={soonDays}
+            addedBy={by}
+            onStep={(d) => void step(item, d)}
+            onToggleOpened={() => void toggleOpened(item)}
+            onMove={() => setView('move')}
+            onEdit={() => setView('edit')}
+            onFinish={(reason) => void finish(item, reason)}
           />
-          <section className="sheet-section" aria-label="Move to">
-            <h3>Move to</h3>
-            <div className="chip-row">
-              {LOCATIONS.filter((l) => l !== panel.item.location).map((l) => (
-                <button
-                  key={l}
-                  type="button"
-                  className="chip"
-                  onClick={() => void move(panel.item, l)}
-                >
-                  {LOCATION_LABELS[l]}
-                </button>
-              ))}
-            </div>
-          </section>
-          <section className="sheet-section" aria-label="Finished with it">
-            <h3>Finished with it?</h3>
-            <div className="chip-row">
-              <button
-                type="button"
-                className="button"
-                onClick={() => void finish(panel.item, 'consumed')}
-              >
-                Used
-              </button>
-              <button
-                type="button"
-                className="button danger"
-                onClick={() => void finish(panel.item, 'discarded')}
-              >
-                Thrown away
-              </button>
-            </div>
-          </section>
         </BottomSheet>
       )}
 
-      {panel?.kind === 'used-up' && (
-        <BottomSheet title={`Used up ${panel.item.name}?`} role="alertdialog" onClose={close}>
-          <p className="muted">The quantity is now zero.</p>
-          <div className="chip-row">
+      {item && view === 'edit' && (
+        <BottomSheet title={`Edit ${item.name}`} onClose={() => setView('detail')}>
+          <ItemForm
+            item={item}
+            defaultLocation={item.location}
+            submitLabel="Save"
+            onSubmit={(values) => save(item, values)}
+            onCancel={() => setView('detail')}
+          />
+        </BottomSheet>
+      )}
+
+      {item && view === 'move' && (
+        <BottomSheet title={`Move ${item.name}`} onClose={() => setView('detail')} closeButton>
+          <ul className="card card-rows move-list" aria-label="Locations">
+            {LOCATIONS.map((l) => (
+              <li key={l} className="row">
+                <button
+                  type="button"
+                  className="row-main"
+                  aria-current={l === item.location ? 'true' : undefined}
+                  onClick={() => void move(item, l)}
+                >
+                  <span className="row-text">
+                    <span className="row-title">{LOCATION_LABELS[l]}</span>
+                  </span>
+                  {l === item.location && <CheckIcon size={20} />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </BottomSheet>
+      )}
+
+      {item && zero && (
+        <BottomSheet
+          title={`${item.name} is finished?`}
+          role="alertdialog"
+          onClose={() => setZero(false)}
+          className="finished-sheet"
+        >
+          <p className="muted">Quantity is now 0. Did you use it up or throw it away?</p>
+          <div className="sheet-buttons">
             <button
               type="button"
-              className="button"
-              onClick={() => void finish(panel.item, 'consumed')}
+              className="button block"
+              onClick={() => void finish(item, 'consumed')}
             >
-              Yes, used up
+              Used it up
             </button>
             <button
               type="button"
-              className="button danger"
-              onClick={() => void finish(panel.item, 'discarded')}
+              className="button danger block"
+              onClick={() => void finish(item, 'discarded')}
             >
-              Thrown away
+              Threw it away
             </button>
-            <button type="button" className="button secondary" onClick={close}>
-              Keep it
+            <button type="button" className="button secondary block" onClick={() => setZero(false)}>
+              Keep it at 0
             </button>
           </div>
         </BottomSheet>
@@ -194,5 +250,5 @@ export function useItemSheets(refresh: () => void) {
     </>
   );
 
-  return { open, step, finish, ui };
+  return { open, finish, ui };
 }

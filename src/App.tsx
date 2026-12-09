@@ -10,9 +10,7 @@ import { RemovedNotice } from './household/RemovedNotice.tsx';
 import { HouseholdContext } from './household/householdContext.ts';
 import { JoinScreen } from './household/JoinScreen.tsx';
 import type { HouseholdRemote } from './household/remote.ts';
-import type { Location } from './domain';
-import { InventoryScreen } from './inventory/InventoryScreen.tsx';
-import { LOCATION_LABELS } from './inventory/locations.ts';
+import { InventoryScreen, type LocationFilter } from './inventory/InventoryScreen.tsx';
 import { RepositoryContext } from './inventory/repositoryContext.ts';
 import { PushContext, type Push } from './push/pushContext.ts';
 import { PushPrompt } from './push/PushPrompt.tsx';
@@ -20,15 +18,7 @@ import { usePushRefresh } from './push/usePushRefresh.ts';
 import { UpdatePrompt } from './pwa/UpdatePrompt.tsx';
 import { useOnlineStatus } from './pwa/useOnlineStatus.ts';
 import { joinCodeFromPath, ROUTE_PATHS, usePathname, useRoute, type Route } from './routing.ts';
-import {
-  BottomBar,
-  ScreenHeader,
-  SearchIcon,
-  SegmentedControl,
-  WifiOffIcon,
-  type BarTab,
-  type Segment,
-} from './ui';
+import { BottomBar, ScreenHeader, WifiOffIcon, type BarTab } from './ui';
 import { PhotoScreen } from './photo/PhotoScreen.tsx';
 import {
   getExtractRemote,
@@ -40,22 +30,16 @@ import { RecipesScreen } from './recipes/RecipesScreen.tsx';
 import { getRecipesRemote, type RecipesRemote } from './recipes/remote.ts';
 import { primeScanFeedback } from './scanner/feedback.ts';
 import { ScannerScreen } from './scanner/ScannerScreen.tsx';
-import { SearchScreen } from './search/SearchScreen.tsx';
 import { SettingsScreen } from './settings/SettingsScreen.tsx';
 import { getSyncRemote, type SyncRemote } from './sync/remote.ts';
 import { SyncNowContext, SyncStatusContext } from './sync/syncStatus.ts';
 import { useSync } from './sync/useSync.ts';
-
-const LOCATION_SEGMENTS: readonly Segment[] = (Object.keys(LOCATION_LABELS) as Location[]).map(
-  (id) => ({ id, label: LOCATION_LABELS[id] }),
-);
 
 /** Which bottom-bar tab each route lights up. */
 const BAR_TAB: Partial<Record<Route, BarTab>> = {
   home: 'home',
   'use-soon': 'home',
   inventory: 'inventory',
-  search: 'inventory',
   recipes: 'recipes',
   settings: 'settings',
 };
@@ -105,7 +89,7 @@ export function App({
   const online = useOnlineStatus();
   const [route, navigate] = useRoute();
   const pathname = usePathname();
-  const [selected, setSelected] = useState<Location>('fridge');
+  const [selected, setSelected] = useState<LocationFilter>('all');
   const extractRemote = extract === undefined ? getExtractRemote() : extract;
   const getRepo = useCallback(() => repository ?? getRepository(), [repository]);
   const { status: syncStatus, syncNow } = useSync(
@@ -209,46 +193,19 @@ export function App({
           'Recipes',
           <RecipesScreen remote={recipes === undefined ? getRecipesRemote() : recipes} />,
         );
-      case 'search':
-        return page('search-heading', 'Search', <SearchScreen />, {
-          onClose: () => navigate('inventory'),
-        });
       case 'inventory':
-        return (
+        return page(
+          'inventory-heading',
+          'Inventory',
           <>
-            <ScreenHeader
-              title="Inventory"
-              actions={
-                <>
-                  {offline}
-                  {/* Until task 27 puts a search field on this screen. */}
-                  <a
-                    href={ROUTE_PATHS.search}
-                    className="round-button"
-                    aria-label="Search"
-                    onClick={(e) => {
-                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
-                        return;
-                      e.preventDefault();
-                      navigate('search');
-                    }}
-                  >
-                    <SearchIcon />
-                  </a>
-                </>
-              }
-            />
             <PushPrompt />
-            <SegmentedControl
-              label="Locations"
-              segments={LOCATION_SEGMENTS}
+            <InventoryScreen
               selected={selected}
-              onSelect={(id) => setSelected(id as Location)}
+              onSelect={setSelected}
+              onScan={startScan}
+              onAddManually={() => setAdding('manual')}
             />
-            <main role="tabpanel" id={`panel-${selected}`} aria-labelledby={`tab-${selected}`}>
-              <InventoryScreen key={selected} location={selected} />
-            </main>
-          </>
+          </>,
         );
       default:
         // Home, and /use-soon from notifications (Req 5.3).
@@ -295,7 +252,7 @@ export function App({
                   <AddFood
                     open={adding !== false}
                     startManual={adding === 'manual'}
-                    defaultLocation={selected}
+                    defaultLocation={selected === 'all' ? 'fridge' : selected}
                     onClose={() => setAdding(false)}
                     onScan={startScan}
                     onPhoto={() => {

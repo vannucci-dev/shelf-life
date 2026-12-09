@@ -11,8 +11,8 @@ describe('routeFromPath', () => {
     expect(routeFromPath('/settings')).toBe('settings');
   });
 
-  it('maps /search', () => {
-    expect(routeFromPath('/search')).toBe('search');
+  it('sends old /search links to Inventory, where search lives now', () => {
+    expect(routeFromPath('/search')).toBe('inventory');
   });
 
   it('maps /inventory', () => {

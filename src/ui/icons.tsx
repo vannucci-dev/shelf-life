@@ -130,6 +130,50 @@ export const WifiOffIcon = (p: P) => (
   </Icon>
 );
 
+export const MinusIcon = (p: P) => (
+  <Icon size={18} strokeWidth={2.4} {...p}>
+    <path d="M5 12h14" />
+  </Icon>
+);
+
+export const SmallPlusIcon = (p: P) => (
+  <Icon size={18} strokeWidth={2.4} {...p}>
+    <path d="M12 5v14" />
+    <path d="M5 12h14" />
+  </Icon>
+);
+
+/* Location control icons (Inventory board). */
+export const AllIcon = (p: P) => (
+  <Icon size={20} {...p}>
+    <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
+  </Icon>
+);
+
+export const FridgeIcon = (p: P) => (
+  <Icon size={20} {...p}>
+    <path d="M6 2h12a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM5 10h14M9 5v2M9 13v3" />
+  </Icon>
+);
+
+export const FreezerIcon = (p: P) => (
+  <Icon size={20} {...p}>
+    <path d="M12 2v20M4.9 7l14.2 10M19.1 7 4.9 17M9 4l3 2 3-2M9 20l3-2 3 2" />
+  </Icon>
+);
+
+export const PantryIcon = (p: P) => (
+  <Icon size={20} {...p}>
+    <path d="M4 20h16M6 20V9l6-5 6 5v11M10 20v-6h4v6" />
+  </Icon>
+);
+
+export const SpicesIcon = (p: P) => (
+  <Icon size={20} {...p}>
+    <path d="M9 3h6M10 3v4l-3 4v9a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-9l-3-4V3M7 14h10" />
+  </Icon>
+);
+
 /** The app's mark: a lime with a quarter missing and three clock ticks in the gap. */
 export const LimeLogo = ({ size = 112 }: P) => (
   <svg width={size} height={size} viewBox="18 18 164 164" aria-hidden="true" focusable="false">

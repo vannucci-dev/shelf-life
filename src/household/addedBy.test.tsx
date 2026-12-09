@@ -59,18 +59,22 @@ afterEach(() => {
 });
 
 describe('Added by', () => {
-  it('names other members on their items, and you in the edit sheet', async () => {
+  it('names other members on their items, and you in the detail sheet', async () => {
     await openWith(fakeHousehold({ members: [ME, BEN] }));
     const list = await screen.findByRole('list', { name: /items/i });
-    await waitFor(() => expect(within(list).getByText('Added by Ben')).toBeInTheDocument());
+    await waitFor(() => expect(within(list).getByText(/added by Ben/)).toBeInTheDocument());
     const yoghurt = within(list).getByText('Yoghurt').closest('li')!;
-    expect(yoghurt).toHaveTextContent('Added by Ben');
+    expect(yoghurt).toHaveTextContent('added by Ben');
     // Your own items, synced or not, stay uncluttered in the list.
-    expect(within(list).getByText('Milk').closest('li')).not.toHaveTextContent('Added by');
-    expect(within(list).getByText('Butter').closest('li')).not.toHaveTextContent('Added by');
+    expect(within(list).getByText('Milk').closest('li')).not.toHaveTextContent(/added by/i);
+    expect(within(list).getByText('Butter').closest('li')).not.toHaveTextContent(/added by/i);
 
     fireEvent.click(within(list).getByText('Butter'));
-    expect(await screen.findByText('Added by you')).toBeInTheDocument();
+    expect(await screen.findByText(/^Added by you, /)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(within(list).getByText('Yoghurt'));
+    expect(await screen.findByText(/^Added by Ben, /)).toBeInTheDocument();
   });
 
   it('is not shown in a household of one', async () => {

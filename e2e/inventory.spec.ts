@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { openAddItem } from './nav';
 
-test('add an item, use it up with the stepper, and it leaves the list', async ({ page }) => {
+test('add an item, use it up from its detail sheet, and it leaves the list', async ({ page }) => {
   await page.goto('/inventory');
+  await expect(page.getByRole('region', { name: 'Nothing here yet' })).toBeVisible();
   await openAddItem(page);
 
   const sheet = page.getByRole('dialog', { name: 'Add item' });
@@ -13,14 +14,17 @@ test('add an item, use it up with the stepper, and it leaves the list', async ({
   await sheet.getByRole('button', { name: 'Add' }).click();
 
   const row = page.getByRole('listitem').filter({ hasText: 'Eggs' });
-  await expect(row).toContainText('Use by 15 Jan 2099');
+  await expect(row).toContainText('Jan 2099');
+  await row.getByRole('button').click();
 
-  await row.getByRole('button', { name: 'One less Eggs' }).click();
-  const prompt = page.getByRole('alertdialog', { name: 'Used up Eggs?' });
-  await prompt.getByRole('button', { name: 'Yes, used up' }).click();
+  const detail = page.getByRole('dialog', { name: 'Eggs' });
+  await expect(detail).toContainText('15 Jan 2099 on the pack');
+  await detail.getByRole('button', { name: 'One less Eggs' }).click();
+  const prompt = page.getByRole('alertdialog', { name: 'Eggs is finished?' });
+  await prompt.getByRole('button', { name: 'Used it up' }).click();
 
   await expect(page.getByText('Eggs marked as used up')).toBeVisible();
-  await expect(page.getByText('Nothing in the fridge yet.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Nothing here yet' })).toBeVisible();
 });
 
 test('move an item to the freezer and it survives a reload', async ({ page }) => {
@@ -30,13 +34,18 @@ test('move an item to the freezer and it survives a reload', async ({ page }) =>
   await page.getByRole('dialog').getByRole('button', { name: 'Add' }).click();
 
   await page.getByRole('button', { name: /^Bread/ }).click();
+  await page.getByRole('dialog', { name: 'Bread' }).getByRole('button', { name: /Where/ }).click();
   await page
-    .getByRole('dialog', { name: 'Edit Bread' })
+    .getByRole('dialog', { name: 'Move Bread' })
     .getByRole('button', { name: 'Freezer' })
     .click();
-  await expect(page.getByText('Nothing in the fridge yet.')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Bread' })).toContainText(/Where\s*Freezer/);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('list', { name: 'Freezer items' })).toContainText('Bread');
 
   await page.reload();
+  await page.getByRole('tab', { name: 'Fridge' }).click();
+  await expect(page.getByText('Nothing in the fridge yet.')).toBeVisible();
   await page.getByRole('tab', { name: 'Freezer' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Bread' })).toBeVisible();
 });

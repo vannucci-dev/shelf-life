@@ -46,6 +46,9 @@ export function BottomSheet({
       (el.querySelector<HTMLElement>(FOCUSABLE) ?? el).focus();
     }
     function onKey(e: KeyboardEvent) {
+      // With sheets stacked (the "finished?" sheet over an item), only the top one listens.
+      const sheets = document.querySelectorAll('.sheet');
+      if (el && sheets[sheets.length - 1] !== el) return;
       if (e.key === 'Escape') {
         closeRef.current();
         return;

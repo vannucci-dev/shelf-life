@@ -9,7 +9,6 @@ export type Route =
   | 'home'
   | 'inventory'
   | 'use-soon'
-  | 'search'
   | 'recipes'
   | 'settings'
   | 'scan'
@@ -21,7 +20,6 @@ export const ROUTE_PATHS: Readonly<Record<Route, string>> = {
   home: '/',
   inventory: '/inventory',
   'use-soon': '/use-soon',
-  search: '/search',
   recipes: '/recipes',
   settings: '/settings',
   scan: '/scan',
@@ -35,6 +33,8 @@ export const ROUTE_PATHS: Readonly<Record<Route, string>> = {
 export function routeFromPath(pathname: string): Route {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path === '/join' || path.startsWith('/join/')) return 'join';
+  // Search lives on Inventory now (task 27); old links and bookmarks land there.
+  if (path === '/search') return 'inventory';
   const match = (Object.keys(ROUTE_PATHS) as Route[]).find((r) => ROUTE_PATHS[r] === path);
   return match ?? 'home';
 }
