@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { bigPhoto } from '../testPhoto';
 import { fakeBackend, HOUSEHOLD_ID } from './fakeBackend';
+import { openPhoto } from '../nav';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -45,8 +46,8 @@ test('a photo is read into drafts, a doubtful one is fixed, and both are added',
     },
   });
 
-  await page.goto('/');
-  await page.getByRole('link', { name: 'Photo' }).click();
+  await page.goto('/inventory');
+  await openPhoto(page);
   await page.getByTestId('library-input').setInputFiles({
     name: 'IMG_0003.png',
     mimeType: 'image/png',
@@ -64,7 +65,7 @@ test('a photo is read into drafts, a doubtful one is fixed, and both are added',
   await page.getByLabel(/Keep a small thumbnail/).check();
   await page.getByRole('button', { name: 'Add 2 items' }).click();
 
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/inventory$/);
   await expect(page.getByRole('tab', { name: 'Fridge' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.item-row', { hasText: 'Greek yoghurt' })).toContainText(
     'Use by 3 Feb 2099',

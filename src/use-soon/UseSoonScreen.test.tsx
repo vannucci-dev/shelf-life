@@ -4,6 +4,7 @@ import { App } from '../App.tsx';
 import type { Repository } from '../db';
 import { addDays, formatShortDate, toLocalIsoDate } from '../domain';
 import { testRepository } from '../test/repository.ts';
+import { openAddItem } from '../test/addItem.ts';
 
 let repo: Repository;
 const today = toLocalIsoDate();
@@ -29,7 +30,7 @@ describe('Use soon view', () => {
   it('opens straight from /use-soon, as a notification would (Req 5.3)', async () => {
     openUseSoon();
     expect(screen.getByRole('heading', { name: 'Use soon' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Use soon' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
     expect(await screen.findByText('Nothing to use up right now.')).toBeInTheDocument();
   });
@@ -135,24 +136,25 @@ describe('Use soon view', () => {
     expect(screen.getByText('Nothing to use up right now.')).toBeInTheDocument();
   });
 
-  it('switches between the inventory and Use soon, and Back returns', async () => {
+  it('switches between the inventory and Home, and Back returns', async () => {
     render(<App repository={repo} />);
-    fireEvent.click(screen.getByRole('link', { name: 'Use soon' }));
-    expect(window.location.pathname).toBe('/use-soon');
+    fireEvent.click(screen.getByRole('link', { name: 'Home' }));
+    expect(window.location.pathname).toBe('/');
     expect(await screen.findByRole('heading', { name: 'Use soon' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: 'Inventory' }));
-    expect(window.location.pathname).toBe('/');
+    expect(window.location.pathname).toBe('/inventory');
     expect(screen.getByRole('tab', { name: 'Fridge' })).toBeInTheDocument();
 
     window.history.back();
-    await waitFor(() => expect(window.location.pathname).toBe('/use-soon'));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
     expect(await screen.findByRole('heading', { name: 'Use soon' })).toBeInTheDocument();
   });
 
-  it('shows no add button, since new items belong to a location', async () => {
+  it("adds from the bar's + on Home too, starting on the fridge", async () => {
     openUseSoon();
     await screen.findByText('Nothing to use up right now.');
-    expect(screen.queryByRole('button', { name: '+ Add item' })).not.toBeInTheDocument();
+    const dialog = await openAddItem();
+    expect(within(dialog).getByLabelText('Location')).toHaveValue('fridge');
   });
 });

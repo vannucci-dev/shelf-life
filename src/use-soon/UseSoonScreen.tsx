@@ -1,5 +1,6 @@
 import { toLocalIsoDate } from '../domain';
 import { ItemListView } from '../inventory/ItemListView';
+import { Card } from '../ui';
 import { useSoonItems } from './useSoonItems';
 
 function soonWindow(days: number): string {
@@ -15,20 +16,22 @@ function soonWindow(days: number): string {
 export function UseSoonScreen() {
   const { items, soonDays, refresh } = useSoonItems(toLocalIsoDate());
   return (
-    <ItemListView
-      items={items}
-      soonDays={soonDays}
-      refresh={refresh}
-      listLabel="Use soon items"
-      showLocation
-      empty={
-        <>
-          <p>Nothing to use up right now.</p>
-          <p className="muted">
-            Items expiring {soonWindow(soonDays)}, or already past their date, show up here.
-          </p>
-        </>
-      }
-    />
+    <Card title="Use soon" titleId="use-soon-title" className="card-list">
+      <ItemListView
+        items={items}
+        soonDays={soonDays}
+        refresh={refresh}
+        listLabel="Use soon items"
+        showLocation
+        empty={
+          <>
+            <p>Nothing to use up right now.</p>
+            <p className="muted">
+              Items expiring {soonWindow(soonDays)}, or already past their date, show up here.
+            </p>
+          </>
+        }
+      />
+    </Card>
   );
 }

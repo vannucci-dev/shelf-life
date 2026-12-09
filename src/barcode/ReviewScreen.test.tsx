@@ -58,7 +58,7 @@ describe('Review scanned items', () => {
     expect(within(beans).getByLabelText('Date type')).toHaveValue('estimated');
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 items' }));
 
-    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    await waitFor(() => expect(window.location.pathname).toBe('/inventory'));
     const [item] = await repo.items.listActive();
     expect(item).toMatchObject({
       name: 'Baked Beans',
@@ -92,7 +92,7 @@ describe('Review scanned items', () => {
     fireEvent.change(within(mystery).getByLabelText('Type'), { target: { value: 'eggs' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 item' }));
 
-    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    await waitFor(() => expect(window.location.pathname).toBe('/inventory'));
     expect(await repo.overrides.get(MYSTERY)).toMatchObject({
       name: 'Farm shop eggs',
       category: 'eggs',
@@ -122,7 +122,7 @@ describe('Review scanned items', () => {
     expect(remote.lookup).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 item' }));
-    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    await waitFor(() => expect(window.location.pathname).toBe('/inventory'));
     expect(await repo.items.listActive()).toHaveLength(1);
     expect((await repo.items.get(existing.id))?.quantity).toBe(830);
   });
@@ -142,7 +142,7 @@ describe('Review scanned items', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 item' }));
 
-    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    await waitFor(() => expect(window.location.pathname).toBe('/inventory'));
     const items = await repo.items.listActive();
     expect(items).toHaveLength(2);
     expect(items[1]).toMatchObject({ expiry_date: '2027-06-30', expiry_kind: 'best_before' });

@@ -6,7 +6,7 @@ import { ItemForm, type ItemFormValues } from './ItemForm';
 import { ItemRow } from './ItemRow';
 import { LOCATION_LABELS } from './locations';
 import { useRepository } from './repositoryContext';
-import { Sheet } from './Sheet';
+import { BottomSheet } from '../ui';
 
 /** Entries that share a name, shown together (Req 6.3). */
 export interface ItemGroup {
@@ -15,8 +15,7 @@ export interface ItemGroup {
   items: readonly Item[];
 }
 
-type Panel =
-  { kind: 'add' } | { kind: 'edit'; item: Item } | { kind: 'used-up'; item: Item } | null;
+type Panel = { kind: 'edit'; item: Item } | { kind: 'used-up'; item: Item } | null;
 
 const FINISHED_MESSAGE: Record<FinishReason, string> = {
   consumed: 'marked as used up',
@@ -33,8 +32,6 @@ interface Props {
   listLabel: string;
   /** Shown when `items` is empty. */
   empty: ReactNode;
-  /** When set, shows "+ Add item" with this location preselected. */
-  addLocation?: Location;
   /** Show each item's location on its row, for lists that span locations. */
   showLocation?: boolean;
   /** The same items in groups. Groups of two or more get a heading with the entry count. */
@@ -43,7 +40,8 @@ interface Props {
 
 /**
  * A list of item rows with the edit, move, quantity and finish actions (Req 1.2–1.6).
- * Shared by the per-location inventory and the cross-location "Use soon" view.
+ * Shared by the per-location inventory, Search and the Home list. Adding lives in
+ * the Add food sheet behind the bottom bar's + button.
  */
 export function ItemListView({
   items,
@@ -51,7 +49,6 @@ export function ItemListView({
   refresh,
   listLabel,
   empty,
-  addLocation,
   showLocation = false,
   groups,
 }: Props) {
@@ -68,24 +65,6 @@ export function ItemListView({
   }, [notice]);
 
   const close = () => setPanel(null);
-
-  async function add(values: ItemFormValues) {
-    const created = await repo.items.create({
-      name: values.name,
-      location: values.location,
-      quantity: values.quantity ?? undefined,
-      unit: values.unit ?? undefined,
-      expiry_date: values.expiry_date ?? undefined,
-      expiry_kind: values.expiry_kind,
-      opened_at: values.opened_at ?? undefined,
-      notes: values.notes ?? undefined,
-    });
-    close();
-    refresh();
-    if (created.location !== addLocation) {
-      setNotice(`${created.name} added to the ${LOCATION_LABELS[created.location].toLowerCase()}`);
-    }
-  }
 
   async function save(item: Item, values: ItemFormValues) {
     // The location changes through "Move to", not the form.
@@ -167,31 +146,14 @@ export function ItemListView({
         </ul>
       )}
 
-      {addLocation && (
-        <button type="button" className="fab" onClick={() => setPanel({ kind: 'add' })}>
-          + Add item
-        </button>
-      )}
-
       {notice && (
         <div className="toast" role="status">
           {notice}
         </div>
       )}
 
-      {panel?.kind === 'add' && addLocation && (
-        <Sheet title="Add item" onClose={close}>
-          <ItemForm
-            defaultLocation={addLocation}
-            submitLabel="Add"
-            onSubmit={add}
-            onCancel={close}
-          />
-        </Sheet>
-      )}
-
       {panel?.kind === 'edit' && (
-        <Sheet title={`Edit ${panel.item.name}`} onClose={close}>
+        <BottomSheet title={`Edit ${panel.item.name}`} onClose={close}>
           {addedBy(panel.item) && (
             <p className="muted item-added-by-line">{addedBy(panel.item)!.text}</p>
           )}
@@ -236,11 +198,11 @@ export function ItemListView({
               </button>
             </div>
           </section>
-        </Sheet>
+        </BottomSheet>
       )}
 
       {panel?.kind === 'used-up' && (
-        <Sheet title={`Used up ${panel.item.name}?`} role="alertdialog" onClose={close}>
+        <BottomSheet title={`Used up ${panel.item.name}?`} role="alertdialog" onClose={close}>
           <p className="muted">The quantity is now zero.</p>
           <div className="chip-row">
             <button
@@ -261,7 +223,7 @@ export function ItemListView({
               Keep it
             </button>
           </div>
-        </Sheet>
+        </BottomSheet>
       )}
     </>
   );

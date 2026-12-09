@@ -267,7 +267,7 @@ describe('Joining from an invite link', () => {
 
 describe('Being removed', () => {
   it('tells the person which household they were removed from', async () => {
-    open('/', fakeHousehold());
+    open('/inventory', fakeHousehold());
     act(() => announceHouseholdChange({ removedFrom: 'Flat 3' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('You were removed from Flat 3.');
     fireEvent.click(screen.getByRole('button', { name: 'OK' }));
@@ -275,7 +275,7 @@ describe('Being removed', () => {
   });
 
   it('says nothing after joining or leaving', async () => {
-    open('/', fakeHousehold());
+    open('/inventory', fakeHousehold());
     act(() => announceHouseholdChange({ removedFrom: null }));
     await new Promise((r) => setTimeout(r, 10));
     expect(screen.queryByText(/You were removed/)).not.toBeInTheDocument();

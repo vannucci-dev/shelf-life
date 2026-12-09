@@ -15,16 +15,20 @@ describe('routeFromPath', () => {
     expect(routeFromPath('/search')).toBe('search');
   });
 
-  it('shows the inventory for the root and unknown paths', () => {
-    expect(routeFromPath('/')).toBe('inventory');
-    expect(routeFromPath('')).toBe('inventory');
-    expect(routeFromPath('/nowhere')).toBe('inventory');
+  it('maps /inventory', () => {
+    expect(routeFromPath('/inventory')).toBe('inventory');
+  });
+
+  it('shows Home for the root and unknown paths', () => {
+    expect(routeFromPath('/')).toBe('home');
+    expect(routeFromPath('')).toBe('home');
+    expect(routeFromPath('/nowhere')).toBe('home');
   });
 
   it('maps invite links to the join page', () => {
     expect(routeFromPath('/join/K7MPQ2')).toBe('join');
     expect(routeFromPath('/join')).toBe('join');
-    expect(routeFromPath('/joinery')).toBe('inventory');
+    expect(routeFromPath('/joinery')).toBe('home');
   });
 });
 
