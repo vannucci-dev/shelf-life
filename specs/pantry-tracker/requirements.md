@@ -1,6 +1,6 @@
 # Requirements: Pantry Tracker
 
-> Status: **Draft v0.3** (2026-12-07). v0.2 (2026-11-26) resolved the open questions and added barcode scanning and recipe suggestions to v1. v0.3 brings shared households into v1 (Requirement 11). See "Decisions" at the end.
+> Status: **Draft v0.4** (2026-12-09). v0.2 (2026-11-26) resolved the open questions and added barcode scanning and recipe suggestions to v1. v0.3 brought shared households into v1 (Requirement 11). v0.4 follows the UI redesign: a 7-day grace after best-before dates (3.1, 3.4), a Home screen in place of "Use soon" (3.2, 5.3), a search field instead of filters and sorting (6.2), recipes that search only when asked (10.1, 10.4, 10.10), a three-way choice for items already in the inventory (9.4), and the look and navigation (Requirement 13). See "Decisions" at the end.
 
 ## Introduction
 
@@ -59,10 +59,10 @@ The app helps a person (or household) know what food they have across three stor
 **User story:** As a user, I want to see which items are expiring soon or already expired, so that I can use them in time or throw them out.
 
 **Acceptance criteria**
-1. THE SYSTEM SHALL classify each item with an expiry date as **Fresh**, **Expiring soon** (within N days, default 3, configurable) or **Expired**.
-2. THE SYSTEM SHALL show a combined "Use soon" view listing expiring and expired items across all locations, sorted by expiry date ascending.
+1. THE SYSTEM SHALL classify each item with an expiry date as **Fresh**, **Expiring soon** (within N days, default 3, configurable), **Past best before** or **Expired**. An item with a use-by or estimated date is Expired from the day after that date. An item with a best-before date is Past best before for the 7 days after the date and Expired from the 8th day.
+2. THE SYSTEM SHALL show expiring items and expired items on the Home screen, across all locations and sorted by expiry date ascending, as two separate groups: the items to use within the expiring-soon window (with Past best before items among them) and the Expired items, each with a Remove action that records the item as thrown away (Req 1.4). The Expired group SHALL be hidden when it is empty.
 3. WHEN an item is opened AND its product type has a known "use within X days after opening" rule THE SYSTEM SHALL compute the effective expiry as the earlier of the printed date and the opened-date rule.
-4. THE SYSTEM SHALL distinguish use-by dates (safety) from best-before dates (quality) where the user or extraction supplies that distinction.
+4. THE SYSTEM SHALL distinguish use-by dates (safety) from best-before dates (quality) where the user or extraction supplies that distinction. Expiring soon and Past best before items SHALL be shown in amber and Expired items in red; a use-by item turns red the day after its date, a best-before item 7 days after.
 5. Spices and long-life pantry items SHALL be allowed to have no expiry date without being flagged as incomplete.
 
 ## Requirement 4: Expiry estimates
@@ -81,7 +81,7 @@ The app helps a person (or household) know what food they have across three stor
 **Acceptance criteria**
 1. WHEN one or more items enter the "Expiring soon" state THE SYSTEM SHALL send at most one digest notification per day listing them. In a shared household each member who has notifications on gets their own digest of the household's items, at their own time.
 2. THE SYSTEM SHALL let the user choose the notification time and turn notifications off. These choices are per person, not per household.
-3. WHEN the user taps a notification THE SYSTEM SHALL open the "Use soon" view.
+3. WHEN the user taps a notification THE SYSTEM SHALL open the Home screen, which lists the items due soon (Req 3.2).
 
 ## Requirement 6: Find what I have
 
@@ -89,7 +89,7 @@ The app helps a person (or household) know what food they have across three stor
 
 **Acceptance criteria**
 1. WHEN the user types in search THE SYSTEM SHALL match item names across all locations, tolerating partial words and case differences.
-2. THE SYSTEM SHALL let the user filter by location and expiry status, and sort by name, expiry date or date added.
+2. THE SYSTEM SHALL offer a search field on the Inventory screen, together with the location control (All, Fridge, Freezer, Pantry, Spice rack). THE SYSTEM SHALL always list items by earliest expiry first, with undated items last, and SHALL NOT offer separate sort or status-filter controls.
 3. WHEN the user searches for an item that exists in more than one entry THE SYSTEM SHALL show all entries with their quantities and expiry dates.
 
 ## Requirement 7: Data persistence and access
@@ -119,7 +119,7 @@ The app helps a person (or household) know what food they have across three stor
 1. WHEN the user scans a barcode THE SYSTEM SHALL look up the product and pre-fill name, brand, size/quantity, unit and category where available.
 2. WHEN a lookup succeeds THE SYSTEM SHALL present the result as an editable draft AND SHALL ask for the expiry date, offering to photograph the date or apply an estimate (Requirement 4).
 3. IF the barcode is not found THEN THE SYSTEM SHALL fall back to photo capture or manual entry AND SHALL remember the user's entry for that barcode so the next scan pre-fills it.
-4. WHEN the user scans a barcode that matches an item already in the inventory THE SYSTEM SHALL offer to increase that item's quantity or add a separate entry with its own expiry date.
+4. WHEN a scanned barcode matches an item already in the inventory THE SYSTEM SHALL ask, on the batch review screen ("Check your items"), whether to add it to the item already there (increase its quantity), keep it as a separate entry with its own expiry date, or remove the scan from the batch.
 5. WHILE the device is offline THE SYSTEM SHALL resolve barcodes the user has scanned before from local data.
 6. WHEN the user scans several barcodes in a row THE SYSTEM SHALL collect them as a batch of drafts to confirm together.
 
@@ -128,15 +128,17 @@ The app helps a person (or household) know what food they have across three stor
 **User story:** As a user, I want recipe ideas based on what I have, so that I use food before it expires and cook without an extra shop.
 
 **Acceptance criteria**
-1. WHEN the user opens Recipes THE SYSTEM SHALL suggest several recipes that use items in the current inventory.
+1. WHEN the user opens Recipes AND a cached search matches the current inventory THE SYSTEM SHALL show those suggestions. OTHERWISE THE SYSTEM SHALL show the ingredients it would search with (expiring items first, each of which the user can leave out) and a Search button, AND SHALL start a new search only when the user presses it. THE SYSTEM SHALL never start a recipe search on its own.
 2. THE SYSTEM SHALL rank suggestions to favour recipes that use items which are Expiring soon or opened.
 3. FOR each suggestion THE SYSTEM SHALL show which ingredients the user has, which are missing, and which inventory items are close to expiry.
-4. THE SYSTEM SHALL let the user steer suggestions with optional filters: max cooking time, dietary preferences (e.g. vegetarian), and "use only what I have".
+4. THE SYSTEM SHALL steer suggestions by the user's dietary preferences from Settings (e.g. vegetarian). A cooking-time filter and an "only what I have" switch are not offered in v1; missing ingredients are shown on each card instead (Req 10.3).
 5. THE SYSTEM SHALL treat common staples (salt, oil, water) as available without requiring them in the inventory, and SHALL use the spice rack contents when choosing recipes.
 6. WHEN the user marks a recipe as cooked THE SYSTEM SHALL offer to decrease or remove the ingredients used from the inventory.
 7. THE SYSTEM SHALL let the user save favourite recipes.
 8. WHEN the "Use soon" digest (Requirement 5) lists items THE SYSTEM SHALL include one recipe idea that uses them, if one is available.
 9. THE SYSTEM SHALL suggest only recipes published on a recipe source (such as a cooking website), and SHALL show and link to that source for each one. It SHALL NOT present recipes written by AI.
+10. THE SYSTEM SHALL NOT use Expired items (Req 3.1) in recipe searches or count them as ingredients the user has.
+11. WHILE a search is running THE SYSTEM SHALL show a loading state, AND SHALL keep the search going if the user leaves the Recipes screen, showing the result when they come back.
 
 ## Requirement 11: Shared households
 
@@ -168,6 +170,19 @@ The app helps a person (or household) know what food they have across three stor
 3. THE SYSTEM SHALL complete Google sign-in inside the installed home-screen app on iPhone and Android, not only in the browser.
 4. WHEN a user signs in with Google using the same email address they used with the email code THE SYSTEM SHALL treat it as the same account.
 
+## Requirement 13: Look and navigation
+
+**User story:** As a user, I want the app to look calm and consistent and to get me to the main jobs in one tap, so that checking and adding food feels quick.
+
+**Acceptance criteria**
+1. THE SYSTEM SHALL follow the approved mockups ([design canvas](https://claude.ai/artifact/P6ukcJFTiwrUiDvo24SyzR), design §11): brand green, off-white background, dark brown headings and the Plus Jakarta Sans typeface.
+2. THE SYSTEM SHALL use a light theme only in v1, whatever the device's dark-mode setting.
+3. THE SYSTEM SHALL provide a floating bottom bar with Home, Inventory, Add (+), Recipes and Settings on every main screen. Add SHALL open a choice of barcode scan (the main way to add), photo and manual entry.
+4. THE SYSTEM SHALL show the same header on every screen: a small caption with today's date above the screen's title, with Close on the right where a screen can be closed.
+5. WHILE the inventory has fewer than 5 items, and until it first reaches 5, THE SYSTEM SHALL show an onboarding card on Home with the number of items added so far.
+6. THE SYSTEM SHALL give every main screen an empty state that says what to do next, and SHALL show loading, offline and error states for the screens and flows that need them.
+7. WHEN the user closes the batch review screen with scanned items in it THE SYSTEM SHALL ask before discarding them.
+
 ---
 
 ## Decisions
@@ -184,3 +199,8 @@ The app helps a person (or household) know what food they have across three stor
 | OQ-8 | Audience | **Personal use** first. |
 | new | Recipes | **In v1** (Requirement 10). |
 | OQ-9 | How other household members sign in | **Google sign-in** (2026-12-07, Requirement 12). Sign-in emails come from Resend's test sender, which only reaches the Resend account's own address, and Lorenzo prefers free tiers with no custom domain over verifying a sending domain. Apple sign-in left out because it needs a paid Apple Developer account. |
+| new | Best-before grace | **7 days** (2026-12-09). Past a best-before date an item shows "Past best before" in amber and turns red / Expired 7 days later; use-by items are red the day after their date. Expired items are kept out of recipes. |
+| new | Search, sort, filters | **One search field on Inventory, always sorted by earliest expiry** (2026-12-09). No Search tab, sort control, status filter or cooking-time filter in v1. |
+| new | Recipe searches | **Only when the user presses Search** (2026-12-09). A stale cache shows the ingredients to search with instead of starting a paid search. |
+| new | Already-scanned items | **Add to the one I have / keep separate / remove scan**, as a bottom sheet on Check your items (2026-12-09). No same-day duplicate warning. |
+| new | Theme | **Light only** in v1 (2026-12-09); dark mode later. See [ADR-0008](../../docs/adr/0008-redesign-from-mockups-light-only.md). |

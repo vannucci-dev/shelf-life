@@ -1,6 +1,6 @@
 # Design: Pantry Tracker
 
-> Status: **Draft v0.2** (2026-12-07). Implements [requirements.md](requirements.md) v0.3. v0.2 adds shared households (§3, §4.5, §5, §7, [ADR-0007](../../docs/adr/0007-shared-households-and-per-field-merge.md)). Big decisions are recorded as ADRs in [`docs/adr/`](../../docs/adr/).
+> Status: **Draft v0.3** (2026-12-09). Implements [requirements.md](requirements.md) v0.4. v0.2 added shared households (§3, §4.5, §5, §7, [ADR-0007](../../docs/adr/0007-shared-households-and-per-field-merge.md)). v0.3 adds the UI redesign (§11, [ADR-0008](../../docs/adr/0008-redesign-from-mockups-light-only.md)), the best-before grace (§3), search-on-demand recipes (§4.3) and the simpler search (§6). Big decisions are recorded as ADRs in [`docs/adr/`](../../docs/adr/).
 
 ## 1. Overview
 
@@ -9,7 +9,7 @@ A mobile-first **Progressive Web App** (installable from the browser on iOS and 
 ```
 ┌──────────────────────── Phone (PWA) ────────────────────────┐
 │ UI (React)                                                   │
-│  ├─ Inventory / Use soon / Search / Recipes / Capture        │
+│  ├─ Home / Inventory / Add food / Recipes / Settings         │
 │  ├─ Camera + barcode scanner (on-device)                     │
 │  └─ Local store (IndexedDB via Dexie)  ◄── works offline     │
 │         ▲  sync queue (outbox)                               │
@@ -35,7 +35,7 @@ A mobile-first **Progressive Web App** (installable from the browser on iOS and 
 | Photo extraction | Claude vision via `/extract` | Best accuracy on product names and printed dates. ([ADR-0003](../../docs/adr/0003-claude-vision-for-extraction.md)) |
 | Barcode scan | `BarcodeDetector` API where available, `zxing-wasm` fallback | On-device, works offline. |
 | Barcode lookup | Open Food Facts API, cached in our `products` table | Free, open, good EU/UK coverage. ([ADR-0004](../../docs/adr/0004-barcode-lookup-open-food-facts.md)) |
-| Recipes | Claude via `/recipes` with web search and fetch on trusted recipe sites | Real published recipes with their source, matched to the inventory, honours filters. ([ADR-0006](../../docs/adr/0006-recipes-from-real-sources.md)) |
+| Recipes | Claude via `/recipes` with web search and fetch on trusted recipe sites | Real published recipes with their source, matched to the inventory, honours the diet setting. ([ADR-0006](../../docs/adr/0006-recipes-from-real-sources.md)) |
 | Notifications | Web Push (VAPID) | Supported on Android and on iOS 16.4+ for installed PWAs. |
 
 ## 3. Data model
@@ -122,7 +122,11 @@ interface Settings {
 }
 ```
 
-**Expiry status** is computed on read, not stored: `expired` if `effective_expiry < today`, `expiring_soon` if within `expiring_soon_days`, otherwise `fresh`. Items with `expiry_kind = 'none'` have no status (Req 3.5).
+**Expiry status** is computed on read, not stored: `expiring_soon` if `effective_expiry` is within `expiring_soon_days`, `fresh` if later, and for a date in the past:
+- `past_best_before` (amber) when the date that decides `effective_expiry` is a printed best-before date (`expiry_kind = 'best_before'`, not an opened-item rule) and it passed 7 days ago or less;
+- `expired` (red) otherwise: from the day after a use-by, estimated or opened-rule date, and from the 8th day after a best-before date.
+
+The grace is a constant (`BEST_BEFORE_GRACE_DAYS = 7`) in `src/domain/expiry.ts`, shared by `expiryStatus`, `describeExpiry`, the Home split and the recipe request. The digest's `due_digests()` uses the same rule for its Expired group. Items with `expiry_kind = 'none'` have no status (Req 3.5).
 
 ## 4. Key flows
 
@@ -141,18 +145,18 @@ Failure or timeout (10 s budget) falls back to the manual form, with the photo s
 1. The scanner runs continuously on-device. Each detected code is added to a batch tray (Req 9.6).
 2. Lookup order: the local Dexie cache, then `UserProductOverride`, then `GET /barcode/:code`. The server checks the `products` table first, then calls Open Food Facts and caches the result.
 3. If a code is not found, the app offers a photo of the front label (reusing `/extract`) or manual entry. The result is saved as a `UserProductOverride` (Req 9.3).
-4. If the barcode matches an active item, the user chooses between "+1 quantity" and "new entry with its own date" (Req 9.4).
+4. If a scanned code matches an active item, its row on Check your items is marked and tapping it opens a bottom sheet: **Add to the one I have** (+1 quantity, or the scanned count), **Keep separate** (a new entry with its own date) or **Remove scan** (drop it from the batch). Rows nobody answers default to Keep separate (Req 9.4). There is no same-day check.
 5. Expiry prompt: "Snap the date" (a targeted `/extract` call that reads only the date), "Estimate" or "Skip".
 
 ### 4.3 Recipe suggestions (Req 10)
-1. The client sends a compact inventory to `POST /recipes`: name, category, quantity, location, days-to-expiry and whether it is expiring or opened, for active items (items past a use-by date are left out), plus the filters (time, diet from settings, "only what I have").
-2. The server answers from its cache when the same inventory snapshot and filters were searched in the last 3 days. Otherwise it claims a rate-limit slot and asks Claude, with web search and web fetch limited to trusted recipe sites, for 5 published recipes. Claude reports each through a strict `submit_recipes` tool: title, URL, minutes, servings, ingredients matched to inventory items, and a one-line summary.
+1. Opening Recipes never starts a search (Req 10.1). The client builds the compact inventory: name, category, quantity, location, days-to-expiry and whether it is expiring or opened, for active items that are not `expired` (§3; Past best before items are sent as expiring), plus the diet from settings. It asks for a **cache-only** answer (`POST /recipes` with `cache_only: true`, which reads `recipe_suggestions` by cache key and never calls Claude). A hit shows the ideas. A miss shows "Search with these": the ingredients, expiring first, each with a tick the user can clear, then "+ N more from your cupboards and spices", and a Search recipes button. Cleared items are left out of the request, so they change the cache key.
+2. Pressing Search sends the full request. The search lives in an app-level store (`src/recipes/recipeSearch.ts`), not in the screen's state, so it keeps going while the user is elsewhere and the screen shows the skeleton loader and then the result when they come back (Req 10.11). If the app is closed mid-search, the edge function must still finish and write the cache, so the next visit is a hit (task 29 checks this). The server answers from its cache when the same inventory snapshot and filters were searched in the last 3 days. Otherwise it claims a rate-limit slot and asks Claude, with web search and web fetch limited to trusted recipe sites, for 5 published recipes. Claude reports each through a strict `submit_recipes` tool: title, URL, minutes, servings, ingredients matched to inventory items, and a one-line summary.
 3. The server drops any recipe whose URL is not on an allowed site or did not come back from a search or fetch in that call. It derives `uses_items[]`, `missing[]`, `expiring_items[]` and `uses_expiring_count`, then ranks: expiring items used first, then fewest missing ingredients, then time. Staples (salt, pepper, oil, water) are always treated as available (Req 10.5).
 4. Each card shows the source site and links to the page for the method (Req 10.9); ingredients show have / missing / staple and "use soon" (Req 10.3). Saving keeps the title, ingredients, time and link (Req 10.7).
 5. "Cooked it" opens a checklist of `uses_items` with suggested quantity decreases (Req 10.6). The suggestion subtracts the recipe's amount when the units compare (g/kg, ml/L, spoons, or counts); otherwise the row starts unticked for the user to fill in. 0 left marks the item as used.
 
 ### 4.4 Daily digest (Req 5)
-A cron job runs every 15 minutes and selects users whose `digest_time` falls in that window. It computes items in the expiring soon or expired state and, if there are any, sends one Web Push. The digest can include one recipe idea taken from the newest cached `/recipes` answer (Req 10.8): the cached recipe that uses the most of today's listed items, as an "Idea: title (site)" line. It is never generated for the digest; with no matching cached recipe the line is left out. Tapping the notification opens `/use-soon`.
+A cron job runs every 15 minutes and selects users whose `digest_time` falls in that window. It computes items in the expiring soon or expired state and, if there are any, sends one Web Push. The digest can include one recipe idea taken from the newest cached `/recipes` answer (Req 10.8): the cached recipe that uses the most of today's listed items, as an "Idea: title (site)" line. It is never generated for the digest; with no matching cached recipe the line is left out. Tapping the notification opens `/use-soon`, which since v0.3 shows Home (Req 5.3).
 
 ### 4.5 Households (Req 11)
 1. **First sign-in**: a trigger on `auth.users` (and a one-off migration for existing users) creates a household named after the user, makes them its owner, and moves their rows into it. Someone who never shares never sees the word "household" outside Settings.
@@ -177,7 +181,7 @@ A cron job runs every 15 minutes and selects users whose `digest_time` falls in 
 - **Export**: CSV and JSON are generated client-side from Dexie (Req 7.4).
 
 ## 6. Search (Req 6)
-A client-side search over Dexie, using a normalised lowercase name plus a prefix/trigram match (e.g. MiniSearch). It is instant and works offline. Filters (location, status) and sorting (name, expiry, added) run over the same index.
+A client-side search over Dexie, using a normalised lowercase name plus a prefix/trigram match (e.g. MiniSearch). It is instant and works offline. Since v0.3 it is a search field at the top of Inventory, combined with the location control; results and the plain list are always sorted by effective expiry ascending, undated items last. The separate Search screen, its status filter and its sort options are removed (Req 6.2).
 
 ## 7. Security and privacy (Req 8)
 - The Claude API key exists only in Edge Function secrets and never reaches the client.
@@ -198,4 +202,54 @@ Roughly 5 to 10 photo extractions and 2 to 5 recipe calls a week fit comfortably
 - **E2E tests**: Playwright on a mobile viewport covering add manually, scan a barcode (with a mocked camera), the offline edit-then-sync flow, and the recipe "cooked it" flow.
 
 ## 10. Out of scope / later
-Several households per person, receipt capture, custom locations, recipe import from URL, a shopping list generated from recipe gaps, and native app wrappers (Capacitor) if PWA limits start to hurt.
+Dark mode (the redesign is light only, [ADR-0008](../../docs/adr/0008-redesign-from-mockups-light-only.md)), a cooking-time filter for recipes, a photo paywall, several households per person, receipt capture, custom locations, recipe import from URL, a shopping list generated from recipe gaps, and native app wrappers (Capacitor) if PWA limits start to hurt.
+
+## 11. UI design (Req 13)
+
+The approved look is the **[Shelf Life design canvas](https://claude.ai/artifact/P6ukcJFTiwrUiDvo24SyzR)**: about 40 phone boards at 390 × 844. It is the visual source of truth for the redesign tasks (24 to 30); where a board and this section disagree on a detail, the board wins, and where a board disagrees with a requirement, the requirement wins and the board is fixed. Lorenzo edits the canvas by hand, so always read the live boards, not copies.
+
+### 11.1 Tokens
+Defined once as CSS custom properties in `src/index.css`, light only (`color-scheme: light`; the `prefers-color-scheme: dark` block is removed).
+
+| Token | Value | Use |
+|-------|-------|-----|
+| `--bg` | `#f7f5ef` | App background (off-white) |
+| `--surface` | `#ffffff` | Cards, rows, inputs |
+| `--brand` | `#2f6b4f` | Primary buttons, hero card, active tab |
+| `--brand-dark` | `#1f4a37` | Text on light chips inside green areas, pressed state |
+| `--heading` | `#3d2b1f` | h1/h2 (dark brown) |
+| `--text` | `#1f2a24` | Body text |
+| `--muted` | `#5c6b63` | Secondary lines |
+| `--caption` | `#7a6e62` | Header date caption, unticked labels |
+| `--line` | `#e4e0d5` / `#efece4` | Card borders / row dividers |
+| `--soon-bg` / `--soon-text` | `#fdf0cf` / `#6e4a00` | Expiring soon, Past best before |
+| `--expired-bg` / `--expired-text` | `#fbe3e0` / `#8f1d14` | Expired card, Remove button |
+| `--nav` / `--nav-icon` | `#1f2a24` / `#b9c6bf` | Floating bottom bar |
+
+Type: **Plus Jakarta Sans** (400 to 800), self-hosted as woff2 in the precache so it works offline. h1 28 px / 800 / −0.02em, card titles 20 px / 800, row titles 15 to 16 px / 700, secondary 13 px. Radii: hero and section cards 22 to 26 px, rows 18 px, buttons 14 to 16 px, chips 999 px. Touch targets at least 44 px.
+
+### 11.2 Shared components (`src/ui/`)
+- **ScreenHeader**: 13 px date caption ("Tuesday, 8 December", from `src/domain/dates.ts`) over the 28 px brown h1; optional Close (X) on the right. No back chevrons. Check your items has no caption.
+- **Card** and **Row**: white rounded card holding rows with dividers; the green hero variant and the red Expired variant.
+- **DaysTile**: the 44 px tile on rows ("1 / day", "6 / days", "Mar / 2027", "Expired"), next to `describeExpiry`.
+- **StatusChip**: amber or red pill.
+- **BottomBar**: floating dark pill, 68 px, 16 px from the sides and 20 px above the safe area; Home, Inventory, + (raised off-white circle), Recipes, Settings; the active item is a green circle. Screens pad their bottom so the bar never covers the last row.
+- **BottomSheet**: replaces `src/inventory/Sheet.tsx`: rounded top, drag handle, focus trapped, closes on backdrop and Escape.
+- **SegmentedControl**: the 5-cell location control and the 2-tab Ideas / Saved switch.
+- **Button**: primary (green), secondary (white with border), danger (red); no underlined text buttons.
+- **EmptyState** and **Skeleton**.
+
+### 11.3 Screen map
+| Area | Boards | Route |
+|------|--------|-------|
+| Home | Main, HomeEmpty, HomeOneItem, HomeLoading, HomeOffline | `/` (and `/use-soon`, kept for old notifications) |
+| Inventory | Inventory, InventoryEmpty, ItemDetail, ItemUsedUp | `/inventory` |
+| Adding food | AddItem (sheet), Scanner, CameraDenied, ReviewBatch, ReviewBatchLoading, ReviewNotFound, ReviewOffline, DuplicateCheck, DiscardConfirm, ManualAdd, PhotoReview, PhotoEstimated, PhotoFailed | `/scan`, `/review`, `/photo` |
+| Recipes | Recipes, RecipesStale, RecipesLoading, RecipesEmpty, RecipesOffline, RecipesSaved, CookedIt | `/recipes` |
+| Settings and household | Settings, Household, Invite, DisplayName, Account, DeleteAccount, NotificationsBlocked, NotificationsIphone | `/settings` |
+| Sign-in and join | SignIn, SignInCode, JoinCode, JoinConfirm, JoinBringItems, JoinCodeError | `/sign-in`, `/join/<code>` |
+
+The Search and Use soon tabs go away: search moves into Inventory (§6) and Use soon becomes Home.
+
+### 11.4 Screenshot comparison
+Every redesign task ends with a side-by-side check against its boards. A Playwright script (`e2e/screens/`, mobile-backend project, fake Supabase with fixed sample data and a fixed date of 8 December 2026) captures each screen and state the task touches at 390 × 844. The PR shows each capture next to its board, lists any difference that is deliberate (with the reason), and fixes the rest before review. The captures are for review, not pixel tests, so they don't fail CI.
