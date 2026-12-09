@@ -85,7 +85,7 @@ test('scan a barcode, the product is looked up, the date read from a photo, and 
 
   await page.getByRole('button', { name: 'Add 1 item' }).click();
   await expect(page).toHaveURL(/\/inventory$/);
-  const row = page.locator('.item-row', { hasText: 'Baked beans' });
+  const row = page.locator('.inventory-row', { hasText: 'Baked beans' });
   await expect(row).toContainText('Best before 14 Mar 2027');
 
   expect(backend.calls.map((c) => c.name)).toEqual(['barcode', 'extract']);

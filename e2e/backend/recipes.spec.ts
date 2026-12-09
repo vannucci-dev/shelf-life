@@ -11,7 +11,7 @@ async function addItem(page: Page, name: string, quantity?: string) {
   await sheet.getByLabel('Name').fill(name);
   if (quantity) await sheet.getByLabel('Quantity').fill(quantity);
   await sheet.getByRole('button', { name: 'Add' }).click();
-  await expect(page.locator('.item-row', { hasText: name })).toBeVisible();
+  await expect(page.locator('.inventory-row', { hasText: name })).toBeVisible();
 }
 
 // Req 10: Recipes suggests a published recipe (found by the recipes function,
@@ -115,8 +115,8 @@ test('a suggested recipe links to its source, and "Cooked it" updates the invent
   await expect(page.getByText('Inventory updated: 1 used up, 1 reduced.')).toBeVisible();
 
   await page.getByRole('link', { name: 'Inventory' }).click();
-  await expect(page.locator('.item-row', { hasText: 'Chickpeas' })).toContainText('1');
-  await expect(page.locator('.item-row', { hasText: 'Spinach' })).toHaveCount(0);
+  await expect(page.locator('.inventory-row', { hasText: 'Chickpeas' })).toContainText('1');
+  await expect(page.locator('.inventory-row', { hasText: 'Spinach' })).toHaveCount(0);
 
   // Like any edit, the changes reach the server at the next sync.
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));

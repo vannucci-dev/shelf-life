@@ -11,20 +11,39 @@ const today = toLocalIsoDate();
 
 beforeEach(() => {
   repo = testRepository();
+  window.history.replaceState(null, '', '/inventory');
 });
 
 function renderApp() {
   return render(<App repository={repo} />);
 }
 
-const list = () => screen.findByRole('list', { name: /items$/ });
+const list = (name: string) => screen.findByRole('list', { name: `${name} items` });
 const row = async (name: string) =>
-  (await screen.findByText(name, { selector: '.item-name' })).closest('li')!;
+  (await screen.findByText(name, { selector: '.row-title' })).closest('li')!;
+const titles = (el: HTMLElement) =>
+  within(el)
+    .getAllByRole('listitem')
+    .map((r) => r.querySelector('.row-title')!.textContent);
+const openItem = async (name: string) => {
+  fireEvent.click(within(await row(name)).getByRole('button'));
+  return screen.findByRole('dialog', { name });
+};
 
-describe('Inventory screens', () => {
-  it('adds an item to the open location and shows it at once (Req 1.1, 1.2)', async () => {
+describe('Inventory', () => {
+  it('shows the empty state with scan and add buttons (InventoryEmpty board)', async () => {
     renderApp();
-    fireEvent.click(screen.getByRole('tab', { name: 'Pantry' }));
+    const empty = await screen.findByRole('region', { name: 'Nothing here yet' });
+    expect(within(empty).getByRole('button', { name: 'Scan your first item' })).toBeVisible();
+    fireEvent.click(within(empty).getByRole('button', { name: 'Add it yourself' }));
+    expect(screen.getByRole('dialog', { name: 'Add item' })).toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+  });
+
+  it('adds an item to the open location and shows it at once (Req 1.1, 1.2)', async () => {
+    await repo.items.create({ name: 'Salt', location: 'spice_rack' });
+    renderApp();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Pantry' }));
     await openAddItem();
 
     const dialog = screen.getByRole('dialog', { name: 'Add item' });
@@ -48,7 +67,7 @@ describe('Inventory screens', () => {
     expect(await repo.items.listActive()).toHaveLength(0);
   });
 
-  it('shows expiry badges, soonest first, with use-by and best-before told apart', async () => {
+  it('groups All by location with counts, soonest first, undated last (Req 6.2)', async () => {
     await repo.items.create({ name: 'Paprika', location: 'fridge' });
     await repo.items.create({
       name: 'Yoghurt',
@@ -59,7 +78,7 @@ describe('Inventory screens', () => {
     await repo.items.create({
       name: 'Chicken',
       location: 'fridge',
-      expiry_date: addDays(today, 1),
+      expiry_date: addDays(today, -1),
       expiry_kind: 'use_by',
     });
     await repo.items.create({
@@ -68,29 +87,135 @@ describe('Inventory screens', () => {
       expiry_date: addDays(today, 2),
       expiry_kind: 'estimated',
     });
+    await repo.items.create({
+      name: 'Rice',
+      location: 'pantry',
+      expiry_date: addDays(today, 30),
+      expiry_kind: 'best_before',
+    });
     renderApp();
 
-    const rows = within(await list()).getAllByRole('listitem');
-    expect(rows.map((r) => r.querySelector('.item-name')!.textContent)).toEqual([
-      'Yoghurt',
-      'Chicken',
-      'Soup',
-      'Paprika',
-    ]);
-    expect(rows[0]).toHaveTextContent('Past best before');
-    expect(rows[1]).toHaveTextContent(/Use soon.*Use by/);
-    expect(rows[2]).toHaveTextContent(/Good until ~ /);
-    expect(rows[3]).not.toHaveTextContent(/soon|Expired|until|by/);
+    const fridge = await list('Fridge');
+    expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true');
+    expect(titles(fridge)).toEqual(['Chicken', 'Yoghurt', 'Soup', 'Paprika']);
+    expect(screen.getByRole('region', { name: 'Fridge' })).toHaveTextContent('4 items');
+    expect(screen.getByRole('region', { name: 'Pantry' })).toHaveTextContent('1 item');
+    expect(screen.queryByRole('region', { name: 'Freezer' })).not.toBeInTheDocument();
+
+    const rows = within(fridge).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Expired');
+    expect(rows[1]).toHaveTextContent('Past best before');
+    expect(rows[2]).toHaveTextContent('2 days');
+    expect(rows[3]).not.toHaveTextContent(/day|Expired|Past/);
+    expect(within(await list('Pantry')).getByRole('listitem')).toHaveTextContent('30 days');
   });
 
-  it('edits an item and updates its expiry status (Req 1.3)', async () => {
+  it('shows one location from the control, with a 5-cell layout and no sort button', async () => {
+    await repo.items.create({ name: 'Peas', location: 'freezer' });
+    await repo.items.create({ name: 'Milk', location: 'fridge' });
+    renderApp();
+    const tabs = within(await screen.findByRole('tablist', { name: 'Locations' })).getAllByRole(
+      'tab',
+    );
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      'All',
+      'Fridge',
+      'Freezer',
+      'Pantry',
+      'Spices',
+    ]);
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Freezer' }));
+    expect(titles(await list('Freezer'))).toEqual(['Peas']);
+    expect(screen.queryByRole('list', { name: 'Fridge items' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Pantry' }));
+    expect(await screen.findByText('Nothing in the pantry yet.')).toBeInTheDocument();
+  });
+
+  it('searches names across locations, partial and any case (Req 6.1, 6.3)', async () => {
+    await repo.items.create({ name: 'Semi-skimmed milk', location: 'fridge', quantity: 1 });
+    await repo.items.create({ name: 'Milk', location: 'freezer', quantity: 2 });
+    await repo.items.create({ name: 'Bread', location: 'pantry' });
+    renderApp();
+
+    const search = await screen.findByRole('searchbox', { name: 'Search items' });
+    expect(search).toHaveAttribute('placeholder', 'Search 3 items');
+    fireEvent.change(search, { target: { value: 'MIL' } });
+
+    expect(titles(await list('Fridge'))).toEqual(['Semi-skimmed milk']);
+    expect(titles(await list('Freezer'))).toEqual(['Milk']);
+    expect(await row('Milk')).toHaveTextContent('2');
+    expect(screen.queryByRole('list', { name: 'Pantry items' })).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: 'tomato' } });
+    expect(await screen.findByText('No items match “tomato”.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(search).toHaveValue('');
+    expect(await list('Pantry')).toBeInTheDocument();
+  });
+
+  it('serves old /search links on Inventory', async () => {
+    window.history.replaceState(null, '', '/search');
+    renderApp();
+    expect(screen.getByRole('heading', { level: 1, name: 'Inventory' })).toBeInTheDocument();
+  });
+});
+
+describe('Item detail', () => {
+  it('shows the expiry card, fields and who added it (ItemDetail board)', async () => {
+    await repo.items.create({
+      name: 'Milk',
+      location: 'fridge',
+      quantity: 1,
+      unit: 'L',
+      expiry_date: addDays(today, 1),
+      expiry_kind: 'use_by',
+    });
+    renderApp();
+    const sheet = await openItem('Milk');
+
+    expect(within(sheet).getByRole('region', { name: 'Expiry' })).toHaveTextContent(
+      /Use by tomorrow, /,
+    );
+    expect(sheet).toHaveTextContent('1 L');
+    expect(sheet).toHaveTextContent(/Where\s*Fridge/);
+    expect(within(sheet).getByRole('switch', { name: 'Opened' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(sheet).toHaveTextContent(/on the pack/);
+    expect(sheet).toHaveTextContent(/Added, today at \d+:\d\d · typed in/);
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('marks an item opened and back (Req 1.3)', async () => {
+    const jam = await repo.items.create({ name: 'Jam', location: 'fridge' });
+    renderApp();
+    const sheet = await openItem('Jam');
+    fireEvent.click(within(sheet).getByRole('switch', { name: 'Opened' }));
+    await waitFor(() =>
+      expect(within(sheet).getByRole('switch', { name: 'Opened' })).toHaveAttribute(
+        'aria-checked',
+        'true',
+      ),
+    );
+    expect((await repo.items.get(jam.id))?.opened_at).toBe(today);
+    fireEvent.click(within(sheet).getByRole('switch', { name: 'Opened' }));
+    await waitFor(async () => expect((await repo.items.get(jam.id))?.opened_at).toBeUndefined());
+  });
+
+  it('edits an item and updates its expiry status (Req 1.3, 4.3)', async () => {
     await repo.items.create({
       name: 'Milk',
       location: 'fridge',
       expiry_date: addDays(today, 10),
     });
     renderApp();
-    fireEvent.click(within(await row('Milk')).getByRole('button', { name: /^Milk/ }));
+    const sheet = await openItem('Milk');
+    fireEvent.click(within(sheet).getByRole('button', { name: /Best before/ }));
 
     const dialog = screen.getByRole('dialog', { name: 'Edit Milk' });
     fireEvent.change(within(dialog).getByLabelText('Expiry date'), {
@@ -99,7 +224,13 @@ describe('Inventory screens', () => {
     fireEvent.change(within(dialog).getByLabelText('Date type'), { target: { value: 'use_by' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    await waitFor(async () => expect(await row('Milk')).toHaveTextContent('Use soon'));
+    // Back on the detail, with the new date.
+    const back = await screen.findByRole('dialog', { name: 'Milk' });
+    expect(within(back).getByRole('region', { name: 'Expiry' })).toHaveTextContent(
+      'Use by tomorrow',
+    );
+    fireEvent.click(within(back).getByRole('button', { name: 'Close' }));
+    await waitFor(async () => expect(await row('Milk')).toHaveTextContent('1 day'));
     expect((await repo.items.listActive())[0]).toMatchObject({
       expiry_kind: 'use_by',
       expiry_date: addDays(today, 1),
@@ -109,58 +240,62 @@ describe('Inventory screens', () => {
   it('moves an item to another location without re-entering it (Req 1.6)', async () => {
     const milk = await repo.items.create({ name: 'Milk', location: 'fridge', quantity: 1 });
     renderApp();
-    fireEvent.click(within(await row('Milk')).getByRole('button', { name: /^Milk/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Freezer' }));
+    const sheet = await openItem('Milk');
+    fireEvent.click(within(sheet).getByRole('button', { name: /Where/ }));
+    const picker = screen.getByRole('dialog', { name: 'Move Milk' });
+    fireEvent.click(within(picker).getByRole('button', { name: 'Freezer' }));
 
     expect(await screen.findByText('Milk moved to the freezer')).toHaveRole('status');
-    expect(await screen.findByText('Nothing in the fridge yet.')).toBeInTheDocument();
+    const back = await screen.findByRole('dialog', { name: 'Milk' });
+    await waitFor(() => expect(back).toHaveTextContent(/Where\s*Freezer/));
     expect(await repo.items.get(milk.id)).toMatchObject({ location: 'freezer', quantity: 1 });
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Freezer' }));
-    expect(await row('Milk')).toBeInTheDocument();
   });
 
-  it('steps the quantity and asks "used up?" at zero (Req 1.5)', async () => {
+  it('steps the quantity and asks "finished?" at zero (Req 1.5, ItemUsedUp board)', async () => {
     const eggs = await repo.items.create({ name: 'Eggs', location: 'fridge', quantity: 1 });
     renderApp();
-    const eggsRow = await row('Eggs');
+    const sheet = await openItem('Eggs');
 
-    fireEvent.click(within(eggsRow).getByRole('button', { name: 'One more Eggs' }));
-    await waitFor(() => expect(within(eggsRow).getByRole('status')).toHaveTextContent('2'));
-    fireEvent.click(within(eggsRow).getByRole('button', { name: 'One less Eggs' }));
-    await waitFor(() => expect(within(eggsRow).getByRole('status')).toHaveTextContent('1'));
-    fireEvent.click(within(eggsRow).getByRole('button', { name: 'One less Eggs' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'One more Eggs' }));
+    await waitFor(() => expect(within(sheet).getByRole('status')).toHaveTextContent('2'));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'One less Eggs' }));
+    await waitFor(() => expect(within(sheet).getByRole('status')).toHaveTextContent('1'));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'One less Eggs' }));
 
-    const prompt = await screen.findByRole('alertdialog', { name: 'Used up Eggs?' });
+    const prompt = await screen.findByRole('alertdialog', { name: 'Eggs is finished?' });
     expect((await repo.items.get(eggs.id))?.quantity).toBe(0);
 
-    fireEvent.click(within(prompt).getByRole('button', { name: 'Keep it' }));
+    fireEvent.click(within(prompt).getByRole('button', { name: 'Keep it at 0' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Eggs' })).toBeInTheDocument();
     expect((await repo.items.get(eggs.id))?.status).toBe('active');
   });
 
   it('records "used up" from the zero prompt (Req 1.4, 1.5)', async () => {
     const eggs = await repo.items.create({ name: 'Eggs', location: 'fridge', quantity: 1 });
+    await repo.items.create({ name: 'Ham', location: 'fridge' });
     renderApp();
-    fireEvent.click(within(await row('Eggs')).getByRole('button', { name: 'One less Eggs' }));
+    const sheet = await openItem('Eggs');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'One less Eggs' }));
     const prompt = await screen.findByRole('alertdialog');
-    fireEvent.click(within(prompt).getByRole('button', { name: 'Yes, used up' }));
+    fireEvent.click(within(prompt).getByRole('button', { name: 'Used it up' }));
 
-    expect(await screen.findByText('Nothing in the fridge yet.')).toBeInTheDocument();
+    expect(await screen.findByText('Eggs marked as used up')).toHaveRole('status');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await repo.items.get(eggs.id)).toMatchObject({ status: 'consumed' });
   });
 
   it('records "thrown away" from the item sheet (Req 1.4)', async () => {
     const ham = await repo.items.create({ name: 'Ham', location: 'fridge' });
+    await repo.items.create({ name: 'Eggs', location: 'fridge' });
     renderApp();
-    fireEvent.click(within(await row('Ham')).getByRole('button', { name: /^Ham/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Thrown away' }));
+    const sheet = await openItem('Ham');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Thrown away' }));
 
     expect(await screen.findByText('Ham marked as thrown away')).toHaveRole('status');
     expect(await repo.items.get(ham.id)).toMatchObject({ status: 'discarded' });
-    // The list reloads asynchronously after the write, so wait for the row to go.
     await waitFor(() =>
-      expect(screen.queryByText('Ham', { selector: '.item-name' })).not.toBeInTheDocument(),
+      expect(screen.queryByText('Ham', { selector: '.row-title' })).not.toBeInTheDocument(),
     );
   });
 

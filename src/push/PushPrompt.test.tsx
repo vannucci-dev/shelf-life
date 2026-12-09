@@ -24,7 +24,7 @@ function renderApp(device = fakePushDevice(), remote = fakePushRemote()) {
 describe('reminder prompt', () => {
   it('is not shown on first launch, before any item is added', async () => {
     renderApp();
-    expect(await screen.findByRole('tab', { name: 'Fridge' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Nothing here yet' })).toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: 'Reminders' })).not.toBeInTheDocument();
   });
 

@@ -35,8 +35,8 @@ test('loads the app shell offline once the service worker is installed', async (
   await page.reload();
 
   await expect(page.getByRole('heading', { level: 1, name: 'Inventory' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Fridge' })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('Offline');
+  await expect(page.getByRole('region', { name: 'Nothing here yet' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Offline' })).toBeVisible();
 });
 
 test('Chrome reports no installability errors', async ({ page, context }) => {

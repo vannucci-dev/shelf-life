@@ -138,7 +138,10 @@ describe('Add from a photo', () => {
       name: 0.5,
       expiry_date: 0,
     });
-    expect(screen.getByRole('tab', { name: 'Freezer' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: 'Freezer' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 
   it('falls back to a blank form with the photo still shown when reading fails (Req 2.5)', async () => {

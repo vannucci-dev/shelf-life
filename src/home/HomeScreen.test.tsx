@@ -101,11 +101,11 @@ describe('Home', () => {
     expect(await repo.items.get(hummus.id)).toMatchObject({ status: 'active' });
   });
 
-  it('opens the item sheet from a row', async () => {
+  it('opens the item detail sheet from a row', async () => {
     await add('Milk', 1);
     openHome();
     fireEvent.click(await screen.findByRole('button', { name: /^Milk/ }));
-    expect(screen.getByRole('dialog', { name: 'Edit Milk' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Milk' })).toBeInTheDocument();
   });
 
   it('uses the expiring-soon setting', async () => {

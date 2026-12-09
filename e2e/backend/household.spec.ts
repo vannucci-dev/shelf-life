@@ -88,11 +88,11 @@ test('join a household with my items, then leave it', async ({ page }) => {
   await page.getByRole('button', { name: 'Go to the inventory' }).click();
   // Req 11.13: Ann's item says she added it; mine doesn't need saying.
   await expect(page.getByRole('listitem').filter({ hasText: 'Ann’s halloumi' })).toContainText(
-    'Added by Ann',
+    'added by Ann',
   );
   await expect(page.getByRole('listitem').filter({ hasText: 'My oat milk' })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'My oat milk' })).not.toContainText(
-    'Added by',
+    /added by/i,
   );
 
   // Settings shows the new household; leave it.

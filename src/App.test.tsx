@@ -18,11 +18,14 @@ describe('App shell', () => {
     expect(within(bar).getByRole('button', { name: 'Add food' })).toBeInTheDocument();
   });
 
-  it('shows the four locations on Inventory', () => {
-    render(<App repository={testRepository()} />);
+  it('shows All and the four locations on Inventory', async () => {
+    window.history.replaceState(null, '', '/inventory');
+    const repo = testRepository();
+    await repo.items.create({ name: 'Milk', location: 'fridge' });
+    render(<App repository={repo} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Inventory' })).toBeInTheDocument();
-    for (const name of ['Fridge', 'Freezer', 'Pantry', 'Spice rack']) {
-      expect(screen.getByRole('tab', { name })).toBeInTheDocument();
+    for (const name of ['All', 'Fridge', 'Freezer', 'Pantry', 'Spices']) {
+      expect(await screen.findByRole('tab', { name })).toBeInTheDocument();
     }
   });
 
@@ -69,28 +72,35 @@ describe('App shell', () => {
   });
 
   it('switches location when a tab is clicked', async () => {
-    render(<App repository={testRepository()} />);
-    expect(screen.getByRole('tab', { name: 'Fridge' })).toHaveAttribute('aria-selected', 'true');
+    window.history.replaceState(null, '', '/inventory');
+    const repo = testRepository();
+    await repo.items.create({ name: 'Milk', location: 'fridge' });
+    render(<App repository={repo} />);
+    const all = await screen.findByRole('tab', { name: 'All' });
+    expect(all).toHaveAttribute('aria-selected', 'true');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Pantry' }));
 
     expect(screen.getByRole('tab', { name: 'Pantry' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Fridge' })).toHaveAttribute('aria-selected', 'false');
+    expect(all).toHaveAttribute('aria-selected', 'false');
     expect(await screen.findByText('Nothing in the pantry yet.')).toBeInTheDocument();
   });
 
-  it('moves between tabs with the arrow keys', () => {
-    render(<App repository={testRepository()} />);
-    const fridge = screen.getByRole('tab', { name: 'Fridge' });
-    fridge.focus();
+  it('moves between tabs with the arrow keys', async () => {
+    window.history.replaceState(null, '', '/inventory');
+    const repo = testRepository();
+    await repo.items.create({ name: 'Milk', location: 'fridge' });
+    render(<App repository={repo} />);
+    const all = await screen.findByRole('tab', { name: 'All' });
+    all.focus();
 
-    fireEvent.keyDown(fridge, { key: 'ArrowLeft' });
-    const spiceRack = screen.getByRole('tab', { name: 'Spice rack' });
-    expect(spiceRack).toHaveAttribute('aria-selected', 'true');
-    expect(spiceRack).toHaveFocus();
+    fireEvent.keyDown(all, { key: 'ArrowLeft' });
+    const spices = screen.getByRole('tab', { name: 'Spices' });
+    expect(spices).toHaveAttribute('aria-selected', 'true');
+    expect(spices).toHaveFocus();
 
-    fireEvent.keyDown(spiceRack, { key: 'ArrowRight' });
-    expect(fridge).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(spices, { key: 'ArrowRight' });
+    expect(all).toHaveAttribute('aria-selected', 'true');
   });
 
   it('shows an offline badge when the connection drops', () => {
@@ -102,7 +112,7 @@ describe('App shell', () => {
     act(() => {
       window.dispatchEvent(new Event('offline'));
     });
-    expect(screen.getByRole('status')).toHaveTextContent('Offline');
+    expect(screen.getByText('Offline')).toHaveRole('status');
     onLine.mockRestore();
   });
 });

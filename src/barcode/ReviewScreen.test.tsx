@@ -71,7 +71,10 @@ describe('Review scanned items', () => {
     });
     expect(batchTray.get()).toEqual([]);
     expect(await repo.overrides.get(BEANS)).toBeUndefined();
-    expect(screen.getByRole('tab', { name: 'Pantry' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: 'Pantry' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 
   it('asks for a name when a code is not found and remembers it (Req 9.3)', async () => {

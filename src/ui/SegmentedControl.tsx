@@ -1,8 +1,10 @@
-import { useRef, type KeyboardEvent } from 'react';
+import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 
 export interface Segment {
   id: string;
   label: string;
+  /** Drawn above the label, as in the Inventory location control. */
+  icon?: ReactNode;
 }
 
 interface Props {
@@ -47,7 +49,7 @@ export function SegmentedControl({ segments, selected, onSelect, label, idPrefix
 
   return (
     <div
-      className="segmented"
+      className={segments.some((s) => s.icon) ? 'segmented segmented-icons' : 'segmented'}
       role="tablist"
       aria-label={label}
       style={{ gridTemplateColumns: `repeat(${segments.length}, minmax(0, 1fr))` }}
@@ -70,7 +72,8 @@ export function SegmentedControl({ segments, selected, onSelect, label, idPrefix
             onClick={() => onSelect(s.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
           >
-            {s.label}
+            {s.icon}
+            <span className="segment-label">{s.label}</span>
           </button>
         );
       })}

@@ -4,10 +4,10 @@ import { openAddItem } from './nav';
 
 test('settings save across reloads and export downloads a CSV', async ({ page }) => {
   await page.goto('/inventory');
-  await page.getByRole('tab', { name: 'Pantry' }).click();
   await openAddItem(page);
   const sheet = page.getByRole('dialog', { name: 'Add item' });
   await sheet.getByLabel('Name').fill('Rice, basmati');
+  await sheet.getByLabel('Location').selectOption('pantry');
   await sheet.getByRole('button', { name: 'Add' }).click();
   await expect(sheet).toBeHidden();
 

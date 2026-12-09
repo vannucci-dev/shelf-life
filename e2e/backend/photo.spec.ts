@@ -67,10 +67,10 @@ test('a photo is read into drafts, a doubtful one is fixed, and both are added',
 
   await expect(page).toHaveURL(/\/inventory$/);
   await expect(page.getByRole('tab', { name: 'Fridge' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('.item-row', { hasText: 'Greek yoghurt' })).toContainText(
+  await expect(page.locator('.inventory-row', { hasText: 'Greek yoghurt' })).toContainText(
     'Use by 3 Feb 2099',
   );
-  await expect(page.locator('.item-row', { hasText: 'Cheddar' })).toBeVisible();
+  await expect(page.locator('.inventory-row', { hasText: 'Cheddar' })).toBeVisible();
 
   // One photo, one call; the image went as a resized JPEG, not the 4032px original.
   expect(backend.calls).toHaveLength(1);

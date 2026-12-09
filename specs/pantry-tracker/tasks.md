@@ -200,9 +200,9 @@ Each slice is one PR that leaves the app working, built from the boards named in
   - Boards: Main, HomeEmpty, HomeOneItem, HomeLoading, HomeOffline.
   - _Req: 3.1, 3.2, 3.4, 13.5, 13.6_
 
-- [ ] **27. Inventory and item detail**
-  - Search field plus the 5-cell location control (All, Fridge, Freezer, Pantry, Spice rack); "All" groups by location with counts. Always sorted by earliest expiry, undated last. Remove the Search screen, its filters and sort, and the temporary header button.
-  - Rows with DaysTile and "Added by <name>" (households of two or more).
+- [x] **27. Inventory and item detail**
+  - Search field plus the 5-cell location control (All, Fridge, Freezer, Pantry, Spices); "All" groups by location with counts. Always sorted by earliest expiry, undated last. Remove the Search screen, its filters and sort, and the temporary header button.
+  - Rows as on the Inventory board: initial tile, quantity and "added by <name>" (households of two or more), and an expiry pill.
   - Item detail as a bottom sheet: fields, quantity stepper, mark opened, move, estimate override, Used up / Thrown away, "Added by you / <name>"; the "Mark as used up?" sheet at zero.
   - Empty state.
   - Boards: Inventory, InventoryEmpty, ItemDetail, ItemUsedUp.

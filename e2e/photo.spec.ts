@@ -33,7 +33,7 @@ test('a photo is resized, and without a backend the item is typed in beside it',
 
   await expect(page).toHaveURL(/\/inventory$/);
   await expect(page.getByRole('tab', { name: 'Fridge' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('.item-name', { hasText: 'Whole milk' })).toBeVisible();
+  await expect(page.locator('.row-title', { hasText: 'Whole milk' })).toBeVisible();
 });
 
 test('a file that is not a photo is explained', async ({ page }) => {

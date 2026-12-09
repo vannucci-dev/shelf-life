@@ -23,7 +23,7 @@ test('an unknown barcode is typed in once, then recognised and restocked', async
 
   await expect(page).toHaveURL(/\/inventory$/);
   await expect(page.getByRole('tab', { name: 'Fridge' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('.item-name', { hasText: 'Farm shop eggs' })).toBeVisible();
+  await expect(page.locator('.row-title', { hasText: 'Farm shop eggs' })).toBeVisible();
 
   card = await scanAndReview();
   await expect(card.getByText('Your saved details')).toBeVisible();
@@ -32,7 +32,7 @@ test('an unknown barcode is typed in once, then recognised and restocked', async
   await page.getByRole('button', { name: 'Add 1 item' }).click();
 
   await expect(page).toHaveURL(/\/inventory$/);
-  const rows = page.locator('.item-row', { hasText: 'Farm shop eggs' });
+  const rows = page.locator('.inventory-row', { hasText: 'Farm shop eggs' });
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText('7');
 });

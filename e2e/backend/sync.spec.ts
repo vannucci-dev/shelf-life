@@ -33,7 +33,11 @@ test('sign in, edit offline, and the change syncs when the connection returns', 
   await sheet.getByRole('button', { name: 'Add' }).click();
   const row = page.getByRole('listitem').filter({ hasText: 'Oat milk' });
   await expect(row).toBeVisible();
-  await row.getByRole('button', { name: 'One less Oat milk' }).click();
+  await row.getByRole('button').click();
+  const detail = page.getByRole('dialog', { name: 'Oat milk' });
+  await detail.getByRole('button', { name: 'One less Oat milk' }).click();
+  await expect(detail.getByRole('status')).toHaveText('1');
+  await page.keyboard.press('Escape');
   await expect(row).toContainText('1');
 
   await page.waitForTimeout(500);
@@ -92,7 +96,9 @@ test("a household member's quantity change shows here without reopening the app"
   backend.insertRemote('items', eggs);
 
   await page.goto('/inventory');
-  const row = page.getByRole('listitem').filter({ hasText: 'Eggs' });
+  await page.getByRole('button', { name: /^Eggs/ }).click();
+  // The detail sheet follows the item live, so the other phone's change shows there.
+  const row = page.getByRole('dialog', { name: 'Eggs' });
   await expect(row.getByRole('status')).toHaveText('6');
   await expect.poll(() => backend.realtimeTables()).toContain('items');
 
