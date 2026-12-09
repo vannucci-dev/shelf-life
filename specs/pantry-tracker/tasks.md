@@ -1,6 +1,6 @@
 # Tasks: Pantry Tracker
 
-> Status: **Draft v0.2** (2026-12-07). Implements [design.md](design.md) v0.2 and [requirements.md](requirements.md) v0.3. v0.2 adds Google sign-in (task 19), shared households (20 to 23) and a UX review with fixes (24 and 25) before the accessibility pass; the old tasks 19 and 20 are now 26 and 27.
+> Status: **Draft v0.3** (2026-12-09). Implements [design.md](design.md) v0.3 and [requirements.md](requirements.md) v0.4. v0.2 added Google sign-in (task 19) and shared households (20 to 23). v0.3 replaces the UX review and fixes (old 24 and 25) with the redesign: a spec update (24) and six build slices (25 to 30) taken from the [design canvas](https://claude.ai/artifact/P6ukcJFTiwrUiDvo24SyzR) ([ADR-0008](../../docs/adr/0008-redesign-from-mockups-light-only.md)); the accessibility pass and deploy are now 31 and 32.
 
 Tasks are listed in build order. Each one should be a single small PR that leaves the app working. `_Req: n.m_` points to acceptance criteria. Tick the boxes as tasks merge.
 
@@ -11,7 +11,8 @@ Milestones:
 - **M4, Reminders and recipes** (14 to 17)
 - **M5, Safety net** (18): E2E suite before the household changes.
 - **M6, Shared households** (19 to 23): Google sign-in, then households.
-- **M7, Review, polish and ship** (24 to 27)
+- **M7, Redesign** (24 to 30): the new look, screen by screen.
+- **M8, Polish and ship** (31 to 32)
 
 ---
 
@@ -174,22 +175,70 @@ Milestones:
   - The same-day duplicate warning from the mockups was dropped (2026-12-09).
   - _Req: 11.13, 11.14_
 
-## M7: Review, polish and ship
+## M7: Redesign
 
-- [ ] **24. UX review**
-  - Walk every screen and flow of the live app on a phone-sized screen with realistic sample data, in light and dark, including the household screens: first launch, inventory, add/edit, barcode, photo, use soon, search, recipes, cooked it, settings, sign-in, invite and join.
-  - Write a findings report (screenshots, the problem, why it matters, a suggested fix, severity) and agree with Lorenzo which fixes go into task 25.
-  - No code changes in this task.
+Each slice is one PR that leaves the app working, built from the boards named in it (design §11.3, read live from the canvas when the task starts). Every slice ends with the screenshot comparison in design §11.4: Playwright captures of the screens and states it touches, at 390 × 844 against the fake backend with fixed sample data, shown next to their boards in the PR, with any deliberate difference explained. Light theme only.
 
-- [ ] **25. UX fixes**
-  - The fixes chosen from the task 24 report, as one or more small PRs.
-  - _Scope set by task 24_
+- [x] **24. Spec update for the redesign**
+  - Requirements v0.4: best-before grace (3.1, 3.4), Home instead of Use soon (3.2, 5.3), search field with fixed expiry order (6.2), three-way duplicate choice (9.4), recipes search only when asked and skip expired items (10.1, 10.4, 10.10, 10.11), look and navigation (Req 13).
+  - Design v0.3 §11 (tokens, components, screen map, screenshot check) and ADR-0008. Tasks 24 to 30 replace the UX review and fixes.
+  - _Req: 13 · ADR-0008_
 
-- [ ] **26. Accessibility and performance pass**
-  - Labels, contrast, focus order and dynamic type.
+- [ ] **25. Foundations: tokens, font, header, cards, bottom bar, sheets**
+  - Tokens from design §11.1 in `src/index.css`; remove the dark palette and set `color-scheme: light`. Plus Jakarta Sans self-hosted and precached.
+  - `src/ui/`: ScreenHeader (date caption + brown h1, Close on the right), Card, Row, DaysTile, StatusChip, Button, SegmentedControl, BottomSheet (replacing `src/inventory/Sheet.tsx` everywhere), EmptyState, Skeleton.
+  - Floating BottomBar (Home, Inventory, +, Recipes, Settings) replaces the top tabs. A `home` route at `/`; until task 26 it shows the current Use soon list in the new style. `/use-soon` (old notifications) lands on Home. + opens the Add food sheet (AddItem board) with barcode first, then photo, then manual. Search stays reachable from a search button in the Inventory header until task 27.
+  - Existing screens adopt the header, cards and buttons without layout changes. Existing unit and E2E tests updated for the new navigation.
+  - Boards: Main (header and bar), AddItem.
+  - _Req: 13.1–13.4, 5.3_
+
+- [ ] **26. Home**
+  - Expiry status gets the 7-day best-before grace (`past_best_before`, design §3) in `expiryStatus` and `describeExpiry`, with unit tests for use-by, best-before, estimated and opened dates; `due_digests()` groups by the same rule in a migration.
+  - Split `selectUseSoon` into due soon and expired. Green hero card "Use within N days" (N from settings) with its items as DaysTile rows and "Find recipes for these N", which opens Recipes with those items ticked first.
+  - Red Expired card with a Remove button per item that records the item as thrown away, with an Undo toast; hidden when empty.
+  - Empty state (scan your first item, join a household), one-item state with "Next up", onboarding card "N of 5 items added" until the inventory first reaches 5 (flag kept in local settings), loading skeleton and offline note.
+  - Boards: Main, HomeEmpty, HomeOneItem, HomeLoading, HomeOffline.
+  - _Req: 3.1, 3.2, 3.4, 13.5, 13.6_
+
+- [ ] **27. Inventory and item detail**
+  - Search field plus the 5-cell location control (All, Fridge, Freezer, Pantry, Spice rack); "All" groups by location with counts. Always sorted by earliest expiry, undated last. Remove the Search screen, its filters and sort, and the temporary header button.
+  - Rows with DaysTile and "Added by <name>" (households of two or more).
+  - Item detail as a bottom sheet: fields, quantity stepper, mark opened, move, estimate override, Used up / Thrown away, "Added by you / <name>"; the "Mark as used up?" sheet at zero.
+  - Empty state.
+  - Boards: Inventory, InventoryEmpty, ItemDetail, ItemUsedUp.
+  - _Req: 1.3–1.6, 6.1–6.3, 11.13_
+
+- [ ] **28. Adding food**
+  - Scanner restyle (camera view, batch counter, Done) and the camera-blocked state.
+  - Check your items: per-row location, "×2" counts, lookup loading, not found (photo of the label or type it, remembered next time), offline (known codes only). No header caption; X on the right asks "Discard N scanned items?" first.
+  - Duplicate sheet on a row that matches an item already in the inventory: Add to the one I have / Keep separate / Remove scan.
+  - Manual add form, photo review with low-confidence fields flagged, estimated-date label and the failed-photo fallback to manual.
+  - Boards: Scanner, CameraDenied, ReviewBatch, ReviewBatchLoading, ReviewNotFound, ReviewOffline, DuplicateCheck, DiscardConfirm, ManualAdd, PhotoReview, PhotoEstimated, PhotoFailed.
+  - _Req: 2.1–2.7, 9.1–9.6, 13.6, 13.7_
+
+- [ ] **29. Recipes**
+  - Never search on open: a cache-only lookup (`cache_only` on `/recipes`, never calls Claude); on a miss show "Search with these" (expiring first, untick to leave out, "+ N more") and the Search recipes button (design §4.3).
+  - Expired items left out of the request and of "have" (`compactInventory.ts`); Past best before items count as expiring.
+  - The search moves to an app-level store so it survives leaving the screen; the skeleton loader shows while it runs. Check that the edge function finishes and writes the cache when the client disconnects.
+  - Ideas / Saved tabs, idea cards with have / missing / use-soon ingredients and the source site, Saved list, empty and offline states, Cooked it sheet. Remove the time and "only what I have" filters.
+  - Boards: Recipes, RecipesStale, RecipesLoading, RecipesEmpty, RecipesOffline, RecipesSaved, CookedIt.
+  - _Req: 10.1–10.11_
+
+- [ ] **30. Settings, household and sign-in**
+  - Settings as a grouped list (notifications, use-soon window, diet, keep photos, export, household, account); no Appearance row. Notifications blocked and iPhone "Add to Home Screen" states.
+  - Household page (members with "joined" dates, owner controls, low-key invite code), invite sheet, "Your name".
+  - Account and delete-account screens with the household rules explained.
+  - Sign-in (Continue with Google, email code), join by code, join confirm, bring-my-items choice, code errors, and the "You were removed" notice.
+  - Boards: Settings, Household, Invite, DisplayName, Account, DeleteAccount, NotificationsBlocked, NotificationsIphone, SignIn, SignInCode, JoinCode, JoinConfirm, JoinBringItems, JoinCodeError.
+  - _Req: 5.2, 8.3, 11.2–11.14, 12.1, 13.6_
+
+## M8: Polish and ship
+
+- [ ] **31. Accessibility and performance pass**
+  - Labels, contrast (brown, amber and red tints on off-white), focus order, 44 px targets (the location control) and dynamic type.
   - Lighthouse PWA and performance scores of at least 90, and a lazy-loaded scanner and capture code.
 
-- [ ] **27. Deploy** (hosting on Vercel, auth URLs, Resend SMTP and code emails done early; smoke test left)
+- [ ] **32. Deploy** (hosting on Vercel, auth URLs, Resend SMTP and code emails done early; smoke test left)
   - Host the frontend (e.g. Vercel or Netlify) and deploy the Supabase functions from CI.
   - A production smoke test, plus a short "how to install on your phone" section in the README.
   - Custom SMTP (e.g. Resend) for Supabase Auth, the email templates from `supabase/templates/`, and `VITE_AUTH_EMAIL_CODE=true`, so sign-in works in the iPhone home-screen app and isn't capped by the built-in sender's rate limit.
@@ -198,4 +247,4 @@ Milestones:
 ---
 
 ## Later (not v1)
-Sign in with Apple, a verified email domain, several households per person, quantity deltas for concurrent edits, receipt capture, custom locations, recipe import from URL, a shopping list from recipe gaps, and a Capacitor wrapper.
+Dark mode, a cooking-time filter, a photo paywall, sign in with Apple, a verified email domain, several households per person, quantity deltas for concurrent edits, receipt capture, custom locations, recipe import from URL, a shopping list from recipe gaps, and a Capacitor wrapper.
