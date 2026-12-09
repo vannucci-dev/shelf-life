@@ -49,8 +49,11 @@ describe('sync engine', () => {
     });
     await phone.repo.settings.update({ expiring_soon_days: 5 });
 
-    expect(await phone.sync()).toEqual({ pushed: 3, pulled: 0, rejected: 0 });
+    // The items come back once with who added them (Req 11.13); nothing else changes.
+    expect(await phone.sync()).toEqual({ pushed: 3, pulled: 2, rejected: 0 });
     expect(await phone.repo.outbox.pending()).toEqual([]);
+    expect((await phone.repo.items.get(milk.id))?.created_by).toBe(USER);
+    expect(await phone.sync()).toEqual({ pushed: 0, pulled: 0, rejected: 0 });
 
     // On the server the rows belong to the user, not to the device's local owner.
     expect(server.row('items', milk.id)).toMatchObject({ owner_id: USER, name: 'Milk' });
@@ -60,7 +63,7 @@ describe('sync engine', () => {
     expect(await laptop.sync()).toEqual({ pushed: 0, pulled: 3, rejected: 0 });
     expect(await names(laptop.repo)).toEqual(['Cumin', 'Milk']);
     const pulled = await laptop.repo.items.get(milk.id);
-    expect(pulled).toEqual(milk);
+    expect(pulled).toEqual({ ...milk, created_by: USER });
     expect(pulled?.updated_at).toMatch(/Z$/);
     expect((await laptop.repo.settings.get()).expiring_soon_days).toBe(5);
     // Pulled rows are not queued to be pushed back.

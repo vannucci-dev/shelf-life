@@ -85,8 +85,14 @@ test('join a household with my items, then leave it', async ({ page }) => {
   expect(join?.args).toEqual({ p_code: 'K7MPQ2', p_bring_items: true });
 
   await page.getByRole('button', { name: 'Go to the inventory' }).click();
-  await expect(page.getByRole('listitem').filter({ hasText: 'Ann’s halloumi' })).toBeVisible();
+  // Req 11.13: Ann's item says she added it; mine doesn't need saying.
+  await expect(page.getByRole('listitem').filter({ hasText: 'Ann’s halloumi' })).toContainText(
+    'Added by Ann',
+  );
   await expect(page.getByRole('listitem').filter({ hasText: 'My oat milk' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'My oat milk' })).not.toContainText(
+    'Added by',
+  );
 
   // Settings shows the new household; leave it.
   await page.getByRole('link', { name: 'Settings' }).click();

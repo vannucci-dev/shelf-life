@@ -271,6 +271,15 @@ main {
   content: '· ';
 }
 
+/* "Added by Ben" (Req 11.13), after the date or location when there is one. */
+.item-expiry > * + .item-added-by::before {
+  content: '· ';
+}
+
+.item-added-by-line {
+  margin: 0 0 0.75rem;
+}
+
 .badge {
   font-size: 0.75rem;
   font-weight: 600;

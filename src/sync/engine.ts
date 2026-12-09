@@ -55,6 +55,12 @@ export interface SyncEngine {
 
 const PUSH_BATCH = 200;
 
+/**
+ * Items pulled before `created_by` was kept lack it, so every item is pulled
+ * once more (from no cursor) and this key records that it was done.
+ */
+export const CREATED_BY_BACKFILL_KEY = 'backfill:items_created_by';
+
 export function createSyncEngine({
   repo,
   remote,
@@ -117,7 +123,8 @@ export function createSyncEngine({
     let pulled = 0;
     for (const table of SYNCED_TABLES) {
       const cursorKey = `cursor:${table}`;
-      const cursor = await repo.sync.getState(cursorKey);
+      const backfill = table === 'items' && !(await repo.sync.getState(CREATED_BY_BACKFILL_KEY));
+      const cursor = backfill ? undefined : await repo.sync.getState(cursorKey);
       let after =
         cursor && overlapMs > 0 ? new Date(Date.parse(cursor) - overlapMs).toISOString() : cursor;
       for (;;) {
@@ -130,6 +137,7 @@ export function createSyncEngine({
         await repo.sync.setState(cursorKey, after);
         if (rows.length < pageSize) break;
       }
+      if (backfill) await repo.sync.setState(CREATED_BY_BACKFILL_KEY, 'done');
     }
     return pulled;
   }

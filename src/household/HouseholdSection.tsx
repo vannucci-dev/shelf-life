@@ -3,6 +3,7 @@ import { useAuthService, useAuthState } from '../auth/authContext';
 import { goToPath } from '../routing';
 import { useSyncNow } from '../sync/syncStatus';
 import { onHouseholdChange } from './events';
+import { refreshMembers } from './members';
 import { useHouseholdRemote } from './householdContext';
 import {
   inviteLink,
@@ -40,10 +41,18 @@ export function HouseholdSection() {
   const [notice, setNotice] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState('');
+  const [editingMyName, setEditingMyName] = useState(false);
+  const [myName, setMyName] = useState('');
   const [codeText, setCodeText] = useState('');
   const [shared, setShared] = useState<HouseholdInvite | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
-  const ids = { name: useId(), code: useId(), codeHelp: useId() };
+  const ids = {
+    name: useId(),
+    myName: useId(),
+    myNameHelp: useId(),
+    code: useId(),
+    codeHelp: useId(),
+  };
 
   // Fetches the household again; returns once it has arrived (or failed).
   const load = useCallback(async () => {
@@ -126,6 +135,23 @@ export function HouseholdSection() {
     });
   }
 
+  // Req 11.14: the name other members see. Blank goes back to the sign-in name.
+  function saveMyName(e: FormEvent) {
+    e.preventDefault();
+    const next = myName.trim().replace(/\s+/g, ' ');
+    if (next.length > 40) {
+      setError('Use a name of up to 40 characters.');
+      return;
+    }
+    void run(async () => {
+      const shown = await remote!.setDisplayName(next);
+      setEditingMyName(false);
+      await load();
+      void refreshMembers(remote!, userId!);
+      setNotice(`Others in your household now see you as ${shown}.`);
+    });
+  }
+
   function joinWithCode(e: FormEvent) {
     e.preventDefault();
     const code = normaliseCode(codeText);
@@ -160,6 +186,7 @@ export function HouseholdSection() {
 
   const owner = household.role === 'owner';
   const alone = household.members.length === 1;
+  const me = household.members.find((m) => m.is_me);
 
   return (
     <section className="settings-section" aria-labelledby="settings-household">
@@ -240,6 +267,56 @@ export function HouseholdSection() {
           </li>
         ))}
       </ul>
+
+      {editingMyName ? (
+        <form className="account-form" onSubmit={saveMyName} noValidate>
+          <div className="field">
+            <label htmlFor={ids.myName}>Your name</label>
+            <input
+              id={ids.myName}
+              type="text"
+              autoComplete="nickname"
+              maxLength={40}
+              aria-describedby={ids.myNameHelp}
+              value={myName}
+              onChange={(e) => setMyName(e.target.value)}
+            />
+            <span id={ids.myNameHelp} className="muted">
+              Shown to the people in your household, for example next to items you add. Leave it
+              blank to use the name from your sign-in.
+            </span>
+          </div>
+          <div className="chip-row">
+            <button type="submit" className="button" disabled={busy}>
+              Save
+            </button>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={busy}
+              onClick={() => setEditingMyName(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <p className="household-name">
+          <span className="muted">You appear as</span> <strong>{me?.name}</strong>{' '}
+          <button
+            type="button"
+            className="link-button"
+            aria-label="Change your name"
+            onClick={() => {
+              setMyName(me?.name ?? '');
+              setError('');
+              setEditingMyName(true);
+            }}
+          >
+            Change
+          </button>
+        </p>
+      )}
 
       {confirm && (
         <div className="account-danger" role="group" aria-labelledby="household-confirm">

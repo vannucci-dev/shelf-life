@@ -14,8 +14,18 @@ import type { SyncedRecord } from '../domain';
  * server's copy.
  */
 
-/** Fields that are not merged: identity, ownership and bookkeeping. */
-const UNMERGED = new Set(['id', 'owner_id', 'created_at', 'updated_at', 'field_updated_at']);
+/**
+ * Fields that are not merged: identity, ownership and bookkeeping. `created_by`
+ * only ever comes from the server, so the server's copy always wins.
+ */
+const UNMERGED = new Set([
+  'id',
+  'owner_id',
+  'created_by',
+  'created_at',
+  'updated_at',
+  'field_updated_at',
+]);
 
 export type FieldStamps = Record<string, string>;
 
@@ -42,11 +52,20 @@ function isLater(a: string, b: string): boolean {
   return Date.parse(a) > Date.parse(b);
 }
 
+/** JSON with object keys sorted, so `{a, b}` and `{b, a}` compare equal. */
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)))
+      : v,
+  );
+}
+
 /** Field values are compared as JSON; an absent optional field equals `null`. */
 export function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if ((a === undefined || a === null) && (b === undefined || b === null)) return true;
-  return JSON.stringify(a) === JSON.stringify(b);
+  return stableJson(a) === stableJson(b);
 }
 
 function mergedFields(...records: SyncedRecord[]): string[] {

@@ -167,6 +167,13 @@ Milestones:
   - Barcode corrections shared through the household.
   - _Req: 5.1, 8.3, 10.8, 11.5, 11.8_
 
+- [x] **23a. Who added each item, and display names**
+  - Items keep who added them on the device (`created_by`, from the server's `owner_id`; absent on an item this device created and hasn't synced yet, which means "you"). It isn't merged or pushed: the server keeps `owner_id` fixed.
+  - "Added by <name>" on rows for items other members added, and "Added by you / <name>" in the edit sheet, only in a household of two or more. Member names are cached on the device so this works offline.
+  - `set_display_name(name)` and `private.display_names` (migration `20261215100000_display_names.sql`); `member_name()` prefers the chosen name over the Google name or email prefix. Set in Settings → Household ("Your name").
+  - The same-day duplicate warning from the mockups was dropped (2026-12-09).
+  - _Req: 11.13, 11.14_
+
 ## M7: Review, polish and ship
 
 - [ ] **24. UX review**

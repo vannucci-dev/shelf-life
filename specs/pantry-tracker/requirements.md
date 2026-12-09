@@ -155,6 +155,8 @@ The app helps a person (or household) know what food they have across three stor
 10. WHILE a member is offline THE SYSTEM SHALL let them browse and edit the household inventory as in Requirement 7.2, and SHALL merge their changes on reconnect as in 11.9.
 11. THE SYSTEM SHALL show the household's name and members in Settings.
 12. WHEN a member is removed THE SYSTEM SHALL tell them on their next sync, clear the household's items from their devices, and give them a new empty household of their own.
+13. WHILE the household has two or more members THE SYSTEM SHALL show who added each item, including on items synced from other members' devices.
+14. THE SYSTEM SHALL let each member set the display name other members see. Until they do, the name from their Google account is used, else the part of their email before the @.
 
 ## Requirement 12: Sign in with Google
 

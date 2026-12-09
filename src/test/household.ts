@@ -57,6 +57,14 @@ export function fakeHousehold(initial: Partial<HouseholdDetails> = {}) {
     rename: vi.fn(async (name: string) => {
       details = { ...details, name };
     }),
+    setDisplayName: vi.fn(async (name: string) => {
+      const shown = name.trim() || 'lorenzo';
+      details = {
+        ...details,
+        members: details.members.map((m) => (m.is_me ? { ...m, name: shown } : m)),
+      };
+      return shown;
+    }),
   } satisfies HouseholdRemote;
 
   return {
