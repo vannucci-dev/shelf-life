@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { openAddItem } from './nav';
 
-test('an expiring item shows in Use soon, which also opens from its own URL', async ({ page }) => {
-  await page.goto('/');
+test('an expiring item shows on Home, which also opens from /use-soon', async ({ page }) => {
+  await page.goto('/inventory');
   await page.getByRole('tab', { name: 'Pantry' }).click();
-  await page.getByRole('button', { name: '+ Add item' }).click();
+  await openAddItem(page);
   const sheet = page.getByRole('dialog', { name: 'Add item' });
   await sheet.getByLabel('Name').fill('Crackers');
   await sheet.getByLabel('Expiry date').fill('2020-01-15');
@@ -11,8 +12,8 @@ test('an expiring item shows in Use soon, which also opens from its own URL', as
   await sheet.getByRole('button', { name: 'Add' }).click();
   await expect(page.getByRole('listitem').filter({ hasText: 'Crackers' })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Use soon' }).click();
-  await expect(page).toHaveURL(/\/use-soon$/);
+  await page.getByRole('link', { name: 'Home' }).click();
+  await expect(page).toHaveURL(/:\d+\/$/);
   const row = page.getByRole('list', { name: 'Use soon items' }).getByRole('listitem');
   await expect(row).toContainText('Crackers');
   await expect(row).toContainText('Past best before');

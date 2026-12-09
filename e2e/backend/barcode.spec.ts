@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { writeBarcodeVideo } from '../fakeBarcodeVideo';
 import { bigPhoto } from '../testPhoto';
 import { FAKE_SUPABASE_URL, fakeBackend } from './fakeBackend';
+import { openScanner } from '../nav';
 
 const CODE = '5000159484695';
 
@@ -59,8 +60,8 @@ test('scan a barcode, the product is looked up, the date read from a photo, and 
     }
   });
 
-  await page.goto('/');
-  await page.getByRole('link', { name: 'Scan' }).click();
+  await page.goto('/inventory');
+  await openScanner(page);
   const tray = page.getByRole('list', { name: 'Scanned barcodes' });
   await expect(tray).toContainText(CODE, { timeout: 15_000 });
   await page.getByRole('button', { name: 'Review 1 item' }).click();
@@ -83,7 +84,7 @@ test('scan a barcode, the product is looked up, the date read from a photo, and 
   await expect(card.getByLabel('Date type')).toHaveValue('best_before');
 
   await page.getByRole('button', { name: 'Add 1 item' }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/inventory$/);
   const row = page.locator('.item-row', { hasText: 'Baked beans' });
   await expect(row).toContainText('Best before 14 Mar 2027');
 

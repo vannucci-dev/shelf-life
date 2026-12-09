@@ -50,7 +50,7 @@ describe('Settings', () => {
     await waitFor(async () => expect((await repo.settings.get()).expiring_soon_days).toBe(7));
     expect(await screen.findByText('Saved')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('link', { name: 'Use soon' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Home' }));
     expect(await screen.findByText('Cheese')).toBeInTheDocument();
   });
 

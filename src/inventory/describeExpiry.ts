@@ -15,6 +15,8 @@ export interface ExpiryDescription {
   badge: string | null;
   /** The date line, e.g. "Use by 4 Dec" or "Opened, use by ~ 6 Dec". Null when there is no date. */
   date: string | null;
+  /** The date the line is about (printed, opened or estimated), for the day tile. */
+  iso: IsoDate | null;
 }
 
 type ExpiryFields = Pick<
@@ -36,7 +38,7 @@ export function describeExpiry(
   rules: readonly ShelfLifeRule[] = SHELF_LIFE_RULES,
 ): ExpiryDescription {
   const resolved = resolveExpiry(item, rules);
-  if (!resolved) return { status: null, badge: null, date: null };
+  if (!resolved) return { status: null, badge: null, date: null, iso: null };
 
   const status = expiryStatus({ ...item, effective_expiry: resolved.date }, today, soonDays);
   const label = formatShortDate(resolved.date, { estimated: resolved.estimated, reference: today });
@@ -56,5 +58,5 @@ export function describeExpiry(
         : 'Expired';
   }
 
-  return { status, badge, date: `${prefix} ${label}` };
+  return { status, badge, date: `${prefix} ${label}`, iso: resolved.date };
 }

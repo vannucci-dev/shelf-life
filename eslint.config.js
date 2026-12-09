@@ -10,6 +10,8 @@ export default defineConfig([
   globalIgnores([
     'dist',
     'dist-e2e-backend',
+    'dist-screens',
+    'screens',
     'dev-dist',
     'coverage',
     'playwright-report',

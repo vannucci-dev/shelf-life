@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { CompactItem } from '../../src/recipes/compactInventory';
 import { fakeBackend } from './fakeBackend';
+import { openAddItem } from '../nav';
 
 test.use({ serviceWorkers: 'block' });
 
 async function addItem(page: Page, name: string, quantity?: string) {
-  await page.getByRole('button', { name: '+ Add item' }).click();
+  await openAddItem(page);
   const sheet = page.getByRole('dialog', { name: 'Add item' });
   await sheet.getByLabel('Name').fill(name);
   if (quantity) await sheet.getByLabel('Quantity').fill(quantity);
@@ -80,7 +81,7 @@ test('a suggested recipe links to its source, and "Cooked it" updates the invent
     },
   });
 
-  await page.goto('/');
+  await page.goto('/inventory');
   await addItem(page, 'Chickpeas', '2');
   await addItem(page, 'Spinach');
 

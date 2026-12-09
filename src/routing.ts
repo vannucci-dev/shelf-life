@@ -2,10 +2,11 @@ import { useCallback, useSyncExternalStore } from 'react';
 
 /**
  * The app's top-level views. Paths are real URLs so a push notification
- * can deep-link to `/use-soon` (Req 5.3, design §4.4). The service worker's
- * navigate fallback serves the app shell for both.
+ * can deep-link to `/use-soon` (Req 5.3, design §4.4), which now lands on Home
+ * (design §11.3). The service worker's navigate fallback serves the app shell for all.
  */
 export type Route =
+  | 'home'
   | 'inventory'
   | 'use-soon'
   | 'search'
@@ -17,7 +18,8 @@ export type Route =
   | 'join';
 
 export const ROUTE_PATHS: Readonly<Record<Route, string>> = {
-  inventory: '/',
+  home: '/',
+  inventory: '/inventory',
   'use-soon': '/use-soon',
   search: '/search',
   recipes: '/recipes',
@@ -29,12 +31,12 @@ export const ROUTE_PATHS: Readonly<Record<Route, string>> = {
   join: '/join',
 };
 
-/** Unknown paths show the inventory rather than a dead end. */
+/** Unknown paths show Home rather than a dead end. */
 export function routeFromPath(pathname: string): Route {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path === '/join' || path.startsWith('/join/')) return 'join';
   const match = (Object.keys(ROUTE_PATHS) as Route[]).find((r) => ROUTE_PATHS[r] === path);
-  return match ?? 'inventory';
+  return match ?? 'home';
 }
 
 const NAVIGATE_EVENT = 'shelf-life:navigate';

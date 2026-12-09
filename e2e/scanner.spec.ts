@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { writeBarcodeVideo } from './fakeBarcodeVideo';
+import { openScanner } from './nav';
 
 const CODE = '5000159484695';
 
@@ -20,8 +21,8 @@ test('scans a code into the batch once, however long it stays in view', async ({
   page.on('request', (r) => {
     if (!r.url().startsWith('http://localhost')) offOrigin.push(r.url());
   });
-  await page.goto('/');
-  await page.getByRole('link', { name: 'Scan' }).click();
+  await page.goto('/inventory');
+  await openScanner(page);
   await expect(page).toHaveURL(/\/scan$/);
   await expect(page.getByRole('heading', { name: 'Scan barcodes' })).toBeVisible();
 
@@ -38,7 +39,7 @@ test('scans a code into the batch once, however long it stays in view', async ({
 
   // The batch survives leaving the scanner (until lookup turns it into items).
   await page.getByRole('button', { name: 'Done' }).click();
-  await expect(page).toHaveURL(/\/$/);
-  await page.getByRole('link', { name: 'Scan' }).click();
+  await expect(page).toHaveURL(/\/inventory$/);
+  await openScanner(page);
   await expect(tray).toContainText(CODE);
 });

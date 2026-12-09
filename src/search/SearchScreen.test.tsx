@@ -44,11 +44,19 @@ async function seed() {
 }
 
 describe('Search view', () => {
-  it('opens from the Search link and from /search', async () => {
+  it('opens from /search, with Inventory lit in the bar', async () => {
     openSearch();
     expect(screen.getByRole('heading', { name: 'Search' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Search' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Inventory' })).toHaveAttribute('aria-current', 'page');
     expect(await screen.findByText('Nothing in your inventory yet.')).toBeInTheDocument();
+  });
+
+  it('opens from the search button on Inventory, and Close goes back (until task 27)', async () => {
+    render(<App repository={repo} />);
+    fireEvent.click(screen.getByRole('link', { name: 'Search' }));
+    expect(window.location.pathname).toBe('/search');
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
+    expect(window.location.pathname).toBe('/inventory');
   });
 
   it('matches partial, case-insensitive names across all locations (Req 6.1)', async () => {

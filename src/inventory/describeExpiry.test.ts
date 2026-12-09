@@ -14,7 +14,12 @@ const describe_ = (item: Partial<Item>) =>
 
 describe('describeExpiry', () => {
   it('shows nothing for items with no expiry, such as spices (Req 3.5)', () => {
-    expect(describe_({ expiry_kind: 'none' })).toEqual({ status: null, badge: null, date: null });
+    expect(describe_({ expiry_kind: 'none' })).toEqual({
+      status: null,
+      badge: null,
+      date: null,
+      iso: null,
+    });
   });
 
   it('shows only the date for fresh items', () => {
@@ -22,6 +27,7 @@ describe('describeExpiry', () => {
       status: 'fresh',
       badge: null,
       date: 'Best before 20 Dec',
+      iso: '2026-12-20',
     });
   });
 

@@ -3,6 +3,7 @@ import {
   addDays,
   daysBetween,
   formatDayFirst,
+  formatLongDate,
   formatShortDate,
   isIsoDate,
   makeIsoDate,
@@ -118,5 +119,10 @@ describe('formatting', () => {
 
   it('formats numeric day-first dates', () => {
     expect(formatDayFirst('2026-12-04')).toBe('04/12/2026');
+  });
+
+  it('formats the header caption with the weekday and full month', () => {
+    expect(formatLongDate('2026-12-08')).toBe('Tuesday, 8 December');
+    expect(formatLongDate('2027-01-01')).toBe('Friday, 1 January');
   });
 });

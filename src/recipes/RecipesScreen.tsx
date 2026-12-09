@@ -16,6 +16,7 @@ import {
   type RecipesRemote,
   type SuggestedRecipe,
 } from './remote';
+import { SegmentedControl } from '../ui';
 
 const TIME_OPTIONS = [
   { value: '', label: 'Any time' },
@@ -151,28 +152,22 @@ export function RecipesScreen({ remote }: Props) {
 
   return (
     <div className="recipes">
-      <div className="tabs" role="tablist" aria-label="Recipes">
-        {(['suggestions', 'saved'] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            id={`${ids.tabs}-${t}`}
-            aria-selected={tab === t}
-            aria-controls={`${ids.tabs}-${t}-panel`}
-            className="tab"
-            onClick={() => setTab(t)}
-          >
-            {t === 'suggestions' ? 'Ideas' : `Saved (${saved.length})`}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        label="Recipes"
+        idPrefix={`${ids.tabs}-`}
+        segments={[
+          { id: 'suggestions', label: 'Ideas' },
+          { id: 'saved', label: `Saved (${saved.length})` },
+        ]}
+        selected={tab}
+        onSelect={(t) => setTab(t as Tab)}
+      />
 
       {tab === 'saved' ? (
         <section
           role="tabpanel"
-          id={`${ids.tabs}-saved-panel`}
-          aria-labelledby={`${ids.tabs}-saved`}
+          id={`${ids.tabs}-panel-saved`}
+          aria-labelledby={`${ids.tabs}-tab-saved`}
         >
           {saved.length === 0 ? (
             <div className="empty-state">
@@ -194,8 +189,8 @@ export function RecipesScreen({ remote }: Props) {
       ) : (
         <section
           role="tabpanel"
-          id={`${ids.tabs}-suggestions-panel`}
-          aria-labelledby={`${ids.tabs}-suggestions`}
+          id={`${ids.tabs}-panel-suggestions`}
+          aria-labelledby={`${ids.tabs}-tab-suggestions`}
         >
           {filters && (
             <details className="recipe-filter-panel">

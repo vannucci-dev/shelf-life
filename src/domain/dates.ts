@@ -185,3 +185,26 @@ export function formatDayFirst(iso: IsoDate): string {
   const [y, m, d] = iso.split('-');
   return `${d}/${m}/${y}`;
 }
+
+const LONG_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** The screen header caption: "Tuesday, 8 December" (design §11.2). */
+export function formatLongDate(iso: IsoDate): string {
+  const ms = toUtcMs(iso);
+  const d = new Date(ms);
+  return `${WEEKDAYS[d.getUTCDay()]}, ${d.getUTCDate()} ${LONG_MONTHS[d.getUTCMonth()]}`;
+}

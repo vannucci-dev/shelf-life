@@ -4,6 +4,7 @@ import { App } from '../App.tsx';
 import type { Repository } from '../db';
 import { addDays, toLocalIsoDate } from '../domain';
 import { testRepository } from '../test/repository.ts';
+import { openAddItem } from '../test/addItem.ts';
 
 let repo: Repository;
 const today = toLocalIsoDate();
@@ -24,7 +25,7 @@ describe('Inventory screens', () => {
   it('adds an item to the open location and shows it at once (Req 1.1, 1.2)', async () => {
     renderApp();
     fireEvent.click(screen.getByRole('tab', { name: 'Pantry' }));
-    fireEvent.click(await screen.findByRole('button', { name: '+ Add item' }));
+    await openAddItem();
 
     const dialog = screen.getByRole('dialog', { name: 'Add item' });
     expect(within(dialog).getByLabelText('Location')).toHaveValue('pantry');
@@ -41,7 +42,7 @@ describe('Inventory screens', () => {
 
   it('requires a name', async () => {
     renderApp();
-    fireEvent.click(await screen.findByRole('button', { name: '+ Add item' }));
+    await openAddItem();
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Give the item a name.');
     expect(await repo.items.listActive()).toHaveLength(0);
@@ -165,7 +166,7 @@ describe('Inventory screens', () => {
 
   it('closes a sheet with Escape', async () => {
     renderApp();
-    fireEvent.click(await screen.findByRole('button', { name: '+ Add item' }));
+    await openAddItem();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

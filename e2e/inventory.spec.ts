@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { openAddItem } from './nav';
 
 test('add an item, use it up with the stepper, and it leaves the list', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: '+ Add item' }).click();
+  await page.goto('/inventory');
+  await openAddItem(page);
 
   const sheet = page.getByRole('dialog', { name: 'Add item' });
   await sheet.getByLabel('Name').fill('Eggs');
@@ -23,8 +24,8 @@ test('add an item, use it up with the stepper, and it leaves the list', async ({
 });
 
 test('move an item to the freezer and it survives a reload', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: '+ Add item' }).click();
+  await page.goto('/inventory');
+  await openAddItem(page);
   await page.getByRole('dialog').getByLabel('Name').fill('Bread');
   await page.getByRole('dialog').getByRole('button', { name: 'Add' }).click();
 

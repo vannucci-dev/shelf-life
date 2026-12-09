@@ -1,14 +1,15 @@
 import { expect, test } from '@playwright/test';
+import { openAddItem } from './nav';
 
 test('search finds items across locations and groups duplicates', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/inventory');
   for (const [tab, name] of [
     ['Fridge', 'Milk'],
     ['Freezer', 'milk'],
     ['Pantry', 'Rice'],
   ] as const) {
     await page.getByRole('tab', { name: tab }).click();
-    await page.getByRole('button', { name: '+ Add item' }).click();
+    await openAddItem(page);
     const sheet = page.getByRole('dialog', { name: 'Add item' });
     await sheet.getByLabel('Name').fill(name);
     await sheet.getByRole('button', { name: 'Add' }).click();
