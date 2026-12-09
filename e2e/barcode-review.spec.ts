@@ -31,6 +31,9 @@ test('an unknown barcode is named once, then recognised and restocked', async ({
   const sheet = page.getByRole('dialog', { name: 'You already have these eggs' });
   await expect(sheet).toContainText('Becomes 2');
   await sheet.getByRole('button', { name: /Add to the one I have/ }).click();
+  // Wait for the save to finish before leaving, or the restock can be lost.
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('status').filter({ hasText: '1 item added' })).toBeVisible();
 
   await page.goto('/inventory');
   const rows = page.locator('.inventory-row', { hasText: 'Farm shop eggs' });
