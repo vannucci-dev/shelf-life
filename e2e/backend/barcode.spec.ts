@@ -62,17 +62,17 @@ test('scan a barcode, the product is looked up, the date read from a photo, and 
 
   await page.goto('/inventory');
   await openScanner(page);
-  const tray = page.getByRole('list', { name: 'Scanned barcodes' });
-  await expect(tray).toContainText(CODE, { timeout: 15_000 });
-  await page.getByRole('button', { name: 'Review 1 item' }).click();
+  await page.getByRole('button', { name: 'Done · check 1 item' }).click({ timeout: 15_000 });
 
-  await expect(page.getByRole('heading', { name: 'Review scanned items' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Check your items' })).toBeVisible();
   const card = page.getByRole('listitem', { name: `Barcode ${CODE}` });
   await expect(card).toContainText('Baked beans');
-  await expect(card).toContainText('Found on Open Food Facts · Example Foods · 415 g');
+  await expect(card).toContainText('415 g · Open Food Facts');
 
+  await card.getByRole('button', { name: /Add date/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Baked beans' });
   const chooser = page.waitForEvent('filechooser');
-  await card.getByRole('button', { name: 'Photo of date' }).click();
+  await sheet.getByRole('button', { name: 'Photo of the date' }).click();
   await (
     await chooser
   ).setFiles({
@@ -80,10 +80,13 @@ test('scan a barcode, the product is looked up, the date read from a photo, and 
     mimeType: 'image/png',
     buffer: await bigPhoto(page, 2000, 1500),
   });
-  await expect(card.getByLabel('Expiry date')).toHaveValue('2027-03-14');
-  await expect(card.getByLabel('Date type')).toHaveValue('best_before');
+  await expect(sheet.getByLabel('Best before date')).toHaveValue('2027-03-14');
+  await sheet.getByRole('button', { name: 'Save date' }).click();
+  await expect(card.getByRole('button', { name: /Best before Mar 2027/ })).toBeVisible();
 
   await page.getByRole('button', { name: 'Add 1 item' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '1 item added' })).toBeVisible();
+  // Back where scanning started.
   await expect(page).toHaveURL(/\/inventory$/);
   const row = page.locator('.inventory-row', { hasText: 'Baked beans' });
   await expect(row).toContainText('Best before 14 Mar 2027');

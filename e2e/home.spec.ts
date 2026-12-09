@@ -1,17 +1,16 @@
 import { expect, test } from '@playwright/test';
-import { openAddItem } from './nav';
+import { addManually } from './nav';
 
 test('Home splits due and expired items, and opens from /use-soon', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('region', { name: 'Your kitchen is empty' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Add it yourself' }).click();
-  let sheet = page.getByRole('dialog', { name: 'Add item' });
-  await sheet.getByLabel('Name').fill('Crackers');
-  await sheet.getByLabel('Location').selectOption('pantry');
-  await sheet.getByLabel('Expiry date').fill('2020-01-15');
-  await sheet.getByLabel('Date type').selectOption('best_before');
-  await sheet.getByRole('button', { name: 'Add' }).click();
+  await addManually(
+    page,
+    { name: 'Crackers', location: 'pantry', date: { kind: 'best_before', value: '2020-01-15' } },
+    false,
+  );
 
   // Long past its best-before date, so it is expired, not something to cook.
   const expired = page.getByRole('region', { name: 'Expired' });
@@ -22,12 +21,7 @@ test('Home splits due and expired items, and opens from /use-soon', async ({ pag
   const soon = new Date();
   soon.setDate(soon.getDate() + 1);
   const iso = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}`;
-  await openAddItem(page);
-  sheet = page.getByRole('dialog', { name: 'Add item' });
-  await sheet.getByLabel('Name').fill('Milk');
-  await sheet.getByLabel('Expiry date').fill(iso);
-  await sheet.getByLabel('Date type').selectOption('use_by');
-  await sheet.getByRole('button', { name: 'Add' }).click();
+  await addManually(page, { name: 'Milk', date: { kind: 'use_by', value: iso } });
 
   const hero = page.getByRole('region', { name: 'Use within 3 days' });
   await expect(hero).toContainText('Milk');

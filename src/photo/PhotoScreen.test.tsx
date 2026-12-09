@@ -86,7 +86,11 @@ function pick(name = 'IMG_0001.jpg') {
   fireEvent.change(input, { target: { files: [new File(['x'], name, { type: 'image/jpeg' })] } });
 }
 
-const draft = (n: number) => screen.findByRole('listitem', { name: `Draft ${n}` });
+/** Opens a field row's sheet, e.g. "Name" in "Item 2". */
+function editField(section: HTMLElement, label: RegExp) {
+  fireEvent.click(within(section).getByRole('button', { name: label }));
+  return screen.findByRole('dialog');
+}
 
 beforeAll(() => {
   URL.createObjectURL = vi.fn(() => 'blob:photo');
@@ -101,34 +105,43 @@ beforeEach(() => {
   batchTray.clear();
 });
 
-describe('Add from a photo', () => {
-  it('reads a shelf, flags unsure fields, estimates missing dates and adds all (Req 2.1–2.7)', async () => {
+describe('Use a photo', () => {
+  it('reads a shelf, marks hard-to-read fields, estimates missing dates and adds all (Req 2.1–2.7)', async () => {
     const extract = fakeExtract({ status: 'ok', items: [MILK, BEANS] });
     open(extract);
     pick();
 
-    const milk = await draft(1);
+    expect(await screen.findByRole('heading', { name: 'Check the photo' })).toBeVisible();
     expect(extract.extract).toHaveBeenCalledWith('items', expect.any(Blob));
     expect(screen.getByRole('img', { name: 'Your photo' })).toHaveAttribute('data-width', '1568');
-    expect(within(milk).getByLabelText('Name')).toHaveValue('Semi-skimmed milk');
-    expect(within(milk).getByLabelText('Expiry date')).toHaveValue('2026-12-10');
-    expect(within(milk).getByLabelText('Expiry date').closest('.field')).toHaveClass('flagged');
-    expect(within(milk).getByText(/Not sure about this one.*USE BY 10 DEC/)).toBeVisible();
+    const milk = screen.getByRole('region', { name: 'Item 1' });
+    const beans = screen.getByRole('region', { name: 'Item 2' });
+    expect(within(milk).getByRole('button', { name: /^Name Semi-skimmed milk/ })).toBeVisible();
+    // The date was hard to read: marked Check (Req 2.3).
+    expect(within(milk).getByRole('button', { name: /^Use by 10 Dec 2026, Check/ })).toBeVisible();
+    // The name was hard to read; no date, so an estimate (Req 2.4).
+    expect(within(beans).getByRole('button', { name: /^Name Baked beans, Check/ })).toBeVisible();
+    expect(within(beans).getByRole('button', { name: /^Good until ~.*, Estimated/ })).toBeVisible();
+    expect(within(beans).getByRole('button', { name: 'Pantry' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
 
-    const beans = await draft(2);
-    expect(within(beans).getByLabelText('Name').closest('.field')).toHaveClass('flagged');
-    expect(within(beans).getByLabelText('Location')).toHaveValue('pantry');
-    expect(within(beans).getByLabelText('Date type')).toHaveValue('estimated');
-    expect(within(beans).getByText(/No date found, so this is an estimate/)).toBeVisible();
+    // Fix the name in its sheet; the Check mark goes.
+    const sheet = await editField(beans, /^Name/);
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Baked beans' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+    expect(within(beans).getByRole('button', { name: /^Name Baked beans, change$/ })).toBeVisible();
 
     // The suggested location can be changed (Req 2.6).
-    fireEvent.change(within(milk).getByLabelText('Location'), { target: { value: 'freezer' } });
+    fireEvent.click(within(milk).getByRole('button', { name: 'Freezer' }));
 
     // Nothing is saved before confirming (Req 2.2).
     expect(await repo.items.listActive()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 items' }));
 
-    await waitFor(() => expect(window.location.pathname).toBe('/inventory'));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    expect(await screen.findByText('2 items added')).toBeVisible();
     const items = await repo.items.listActive();
     expect(items.map((i) => [i.name, i.location, i.source, i.expiry_kind]).sort()).toEqual([
       ['Baked beans', 'pantry', 'photo', 'estimated'],
@@ -138,52 +151,63 @@ describe('Add from a photo', () => {
       name: 0.5,
       expiry_date: 0,
     });
-    expect(await screen.findByRole('tab', { name: 'Freezer' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
   });
 
-  it('falls back to a blank form with the photo still shown when reading fails (Req 2.5)', async () => {
+  it('changes a date in its sheet', async () => {
+    open(fakeExtract({ status: 'ok', items: [MILK] }));
+    pick();
+    const item = await screen.findByRole('region', { name: 'What we read' });
+    const sheet = await editField(item, /^Use by/);
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Best before' }));
+    fireEvent.change(within(sheet).getByLabelText('Best before date'), {
+      target: { value: '2026-12-20' },
+    });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+    expect(
+      within(item).getByRole('button', { name: /^Best before 20 Dec 2026, change$/ }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Fridge' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    const [saved] = await repo.items.listActive();
+    expect(saved).toMatchObject({ expiry_date: '2026-12-20', expiry_kind: 'best_before' });
+  });
+
+  it('offers Add it yourself, with the photo kept, when reading fails (Req 2.5)', async () => {
+    const upload = vi.fn(async (name: string) => `user-1/${name}`);
     const extract = fakeExtract({ status: 'timeout' });
-    open(extract);
+    open(extract, { auth: signedIn(), photos: { upload, url: async () => null } });
     pick();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/took too long/);
-    expect(screen.getByRole('img', { name: 'Your photo' })).toBeVisible();
-    const blank = await draft(1);
-    expect(within(blank).getByLabelText('Name')).toHaveValue('');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('We couldn’t read this one');
+    expect(alert).toHaveTextContent(/took too long/);
+    expect(within(alert).getByRole('img', { name: 'Your photo' })).toBeVisible();
 
     // "Try again" sends the same photo once more.
-    (extract.extract as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      status: 'ok',
-      items: [MILK],
-    });
+    (extract.extract as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ status: 'timeout' });
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByDisplayValue('Semi-skimmed milk')).toBeVisible();
-    expect(extract.extract).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(extract.extract).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add it yourself' }));
+    expect(screen.getByRole('heading', { name: 'Add it yourself' })).toBeVisible();
+    expect(screen.getByText('We’ll keep this photo')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Leftover curry' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Fridge' }));
+
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    const [item] = await repo.items.listActive();
+    expect(item).toMatchObject({ name: 'Leftover curry', source: 'photo' });
+    expect(item!.thumbnail_path).toMatch(/^user-1\/.+-thumb\.jpg$/);
   });
 
-  it('lets the user type items in when there is no backend, and asks for a name', async () => {
+  it('falls back to Add it yourself when there is no backend', async () => {
     open(null);
     pick();
     expect(await screen.findByRole('alert')).toHaveTextContent(/isn’t set up here/);
-    fireEvent.click(screen.getByRole('button', { name: 'Add 1 item' }));
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add it yourself' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Fridge' }));
     expect(await screen.findByText('Give it a name.')).toBeVisible();
-
-    fireEvent.change(within(await draft(1)).getByLabelText('Name'), {
-      target: { value: 'Leftover curry' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Add another item' }));
-    fireEvent.change(within(await draft(2)).getByLabelText('Name'), {
-      target: { value: 'Rice' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Add 2 items' }));
-    await waitFor(() => expect(window.location.pathname).toBe('/inventory'));
-    expect((await repo.items.listActive()).map((i) => i.name).sort()).toEqual([
-      'Leftover curry',
-      'Rice',
-    ]);
   });
 
   it('explains a HEIC photo the browser cannot open', async () => {
@@ -195,7 +219,7 @@ describe('Add from a photo', () => {
   it('says when no products were found', async () => {
     open(fakeExtract({ status: 'ok', items: [] }));
     pick();
-    expect(await screen.findByRole('alert')).toHaveTextContent(/No food products found/);
+    expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t find any food');
   });
 
   it('keeps no image unless asked, and a thumbnail when asked (Req 8.1, 8.2)', async () => {
@@ -207,9 +231,9 @@ describe('Add from a photo', () => {
     const keep = await screen.findByRole('checkbox', { name: /Keep a small thumbnail/ });
     expect(keep).not.toBeChecked();
     fireEvent.click(keep);
-    fireEvent.click(screen.getByRole('button', { name: 'Add 1 item' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Fridge' }));
 
-    await waitFor(() => expect(window.location.pathname).toBe('/inventory'));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
     // Only the thumbnail: "Keep original photos" is off.
     expect(upload).toHaveBeenCalledTimes(1);
     expect(upload.mock.calls[0]![0]).toMatch(/-thumb\.jpg$/);
@@ -228,7 +252,7 @@ describe('Add from a photo', () => {
     await waitFor(() =>
       expect(screen.getByRole('checkbox', { name: /Keep a small thumbnail/ })).toBeChecked(),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Add 1 item' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Fridge' }));
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
   });
 });

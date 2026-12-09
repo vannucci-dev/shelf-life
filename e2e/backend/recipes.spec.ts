@@ -1,16 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { CompactItem } from '../../src/recipes/compactInventory';
 import { fakeBackend } from './fakeBackend';
-import { openAddItem } from '../nav';
+import { addManually } from '../nav';
 
 test.use({ serviceWorkers: 'block' });
 
 async function addItem(page: Page, name: string, quantity?: string) {
-  await openAddItem(page);
-  const sheet = page.getByRole('dialog', { name: 'Add item' });
-  await sheet.getByLabel('Name').fill(name);
-  if (quantity) await sheet.getByLabel('Quantity').fill(quantity);
-  await sheet.getByRole('button', { name: 'Add' }).click();
+  // No quantity unless given, as some things are hard to count.
+  await addManually(page, { name, quantity: quantity ?? '' });
   await expect(page.locator('.inventory-row', { hasText: name })).toBeVisible();
 }
 

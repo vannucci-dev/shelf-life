@@ -1,23 +1,19 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ManualAddForm } from '../add/ManualAddForm';
+import { dateRowLabel, fullDate } from '../add/addText';
+import { DateChoicePicker, LocationPicker, type DateChoice } from '../add/fields';
 import { useAuthService, useAuthState } from '../auth/authContext';
-import {
-  LOCATIONS,
-  SHELF_LIFE_RULES,
-  formatShortDate,
-  toLocalIsoDate,
-  type Location,
-  type ShelfLifeRule,
-} from '../domain';
+import type { NewItem } from '../db';
+import { SHELF_LIFE_RULES, estimateExpiry, toLocalIsoDate, type ShelfLifeRule } from '../domain';
 import { LOCATION_LABELS } from '../inventory/locations';
 import { useRepository } from '../inventory/repositoryContext';
+import { BottomSheet, CameraIcon, CloseIcon, PencilIcon, ScreenHeader, WarningIcon } from '../ui';
 import { PhotoButtons } from './PhotoButtons';
 import {
   draftFromExtracted,
   editDraft,
-  manualDraft,
   toNewItem,
   validateDraft,
-  type DatedKind,
   type DraftPatch,
   type DraftProblem,
   type PhotoDraft,
@@ -32,24 +28,10 @@ import {
 } from './readPhoto';
 import type { ExtractRemote, PhotoStore } from './remote';
 
-const DATE_KINDS: readonly { id: DatedKind; label: string }[] = [
-  { id: 'best_before', label: 'Best before' },
-  { id: 'use_by', label: 'Use by' },
-  { id: 'estimated', label: 'Estimated' },
-];
-
 const PROBLEM_MESSAGES: Record<DraftProblem, string> = {
   name: 'Give it a name.',
   quantity: 'Quantity must be zero or more.',
 };
-
-const LOW_CONFIDENCE_HINT = 'Not sure about this one. Please check it.';
-
-/** "ground_spices" → "Ground spices". */
-function categoryLabel(category: string) {
-  const text = category.replace(/_/g, ' ');
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
 
 interface Photo extends PreparedImage {
   url: string;
@@ -59,40 +41,41 @@ type Stage =
   | { stage: 'pick'; error?: ReadFailure }
   | { stage: 'preparing' }
   | { stage: 'reading'; photo: Photo }
-  | {
-      stage: 'review';
-      photo: Photo;
-      drafts: PhotoDraft[];
-      /** Why the drafts are a blank form rather than what the photo showed (Req 2.5). */
-      failure?: ReadFailure | 'nothing_found';
-    };
+  | { stage: 'review'; photo: Photo; drafts: PhotoDraft[] }
+  | { stage: 'failed'; photo: Photo; failure: ReadFailure | 'nothing_found' }
+  | { stage: 'manual'; photo: Photo };
+
+type Field = 'name' | 'quantity' | 'date';
 
 interface Props {
   /** `null` when this build has no backend. */
   remote: ExtractRemote | null;
   /** Where kept photos go; `null` when this build has no backend. */
   store: PhotoStore | null;
-  /** Called after the drafts are saved, with the location of the first item. */
-  onDone: (location: Location | undefined) => void;
-  onCancel: () => void;
+  /** Called after the items are saved, with how many went in. */
+  onDone: (added: number) => void;
+  onClose: () => void;
   rules?: readonly ShelfLifeRule[];
 }
 
 /**
- * Add items from a photo (task 13, Req 2, design §4.1): take or pick a photo,
- * read it with `/extract`, review the drafts, then add them all at once.
- * Nothing is saved until the user confirms (Req 2.2).
+ * Add items from a photo (PhotoReview, PhotoEstimated and PhotoFailed boards,
+ * Req 2): take or pick a photo, read it with `/extract`, check what was read,
+ * then add. Fields that were hard to read are marked Check, an estimated date
+ * says so, and a photo that can't be read falls back to Add it yourself with
+ * the photo kept (Req 2.5). Nothing is saved until the user confirms (Req 2.2).
  */
-export function PhotoScreen({ remote, store, onDone, onCancel, rules = SHELF_LIFE_RULES }: Props) {
+export function PhotoScreen({ remote, store, onDone, onClose, rules = SHELF_LIFE_RULES }: Props) {
   const repo = useRepository();
   const auth = useAuthState(useAuthService());
   const [state, setState] = useState<Stage>({ stage: 'pick' });
   const [problems, setProblems] = useState<Record<string, DraftProblem>>({});
   const [keepPhotos, setKeepPhotos] = useState(false);
+  /** A small thumbnail with the items: on with "Keep original photos", or asked for here (Req 8.2). */
   const [keepThumbnail, setKeepThumbnail] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const categories = useMemo(() => [...new Set(rules.map((r) => r.category))].sort(), [rules]);
+  const [editing, setEditing] = useState<{ key: string; field: Field } | null>(null);
   const today = toLocalIsoDate();
   const attempt = useRef(0);
 
@@ -129,9 +112,8 @@ export function PhotoScreen({ remote, store, onDone, onCancel, rules = SHELF_LIF
       });
     } else {
       setState({
-        stage: 'review',
+        stage: 'failed',
         photo,
-        drafts: [manualDraft()],
         failure: result.status === 'ok' ? 'nothing_found' : result.failure,
       });
     }
@@ -163,43 +145,33 @@ export function PhotoScreen({ remote, store, onDone, onCancel, rules = SHELF_LIF
     });
   }
 
-  if (state.stage === 'pick' || state.stage === 'preparing') {
-    return (
-      <div className="photo">
-        <p className="muted">
-          Photograph one product, a few together, or a whole shelf. Shelf Life reads the names and
-          dates, and you check them before anything is added.
-        </p>
-        {state.stage === 'pick' && state.error && (
-          <p className="form-error" role="alert">
-            {READ_FAILURE_MESSAGES[state.error]}
-          </p>
-        )}
-        <div className="form-actions photo-actions">
-          <PhotoButtons
-            onFile={(f) => void onFile(f)}
-            disabled={state.stage === 'preparing'}
-            chooseLabel="Choose photo"
-          />
-        </div>
-        {state.stage === 'preparing' && (
-          <p className="muted" role="status">
-            Getting the photo ready…
-          </p>
-        )}
-        <div className="form-actions">
-          <button type="button" className="button secondary" onClick={onCancel}>
-            Cancel
-          </button>
-        </div>
-      </div>
-    );
+  const signedIn = auth.status === 'signed_in' && !!store;
+
+  /**
+   * Uploads a thumbnail when asked for, and the full photo as sent for reading
+   * when "Keep original photos" is on (Req 8.2). Signed out, nothing is kept.
+   */
+  async function keepPhoto(photo: Photo, thumbnail: boolean): Promise<string | undefined> {
+    if (!signedIn || !thumbnail) return undefined;
+    const name = crypto.randomUUID();
+    const thumb = await makeThumbnail(photo.blob);
+    const path = (await store!.upload(`${name}-thumb.jpg`, thumb.blob)) ?? undefined;
+    if (path && keepPhotos) await store!.upload(`${name}.jpg`, photo.blob);
+    return path;
   }
 
-  const { photo } = state;
-  const preview = (
+  const photoButtons = (takeLabel: string, className: string) => (
+    <PhotoButtons
+      onFile={(f) => void onFile(f)}
+      disabled={state.stage === 'preparing'}
+      takeLabel={takeLabel}
+      className={className}
+    />
+  );
+
+  const thumb = (photo: Photo) => (
     <img
-      className="photo-preview"
+      className="photo-thumb"
       src={photo.url}
       alt="Your photo"
       data-width={photo.width}
@@ -207,35 +179,171 @@ export function PhotoScreen({ remote, store, onDone, onCancel, rules = SHELF_LIF
     />
   );
 
-  if (state.stage === 'reading') {
+  if (state.stage === 'pick' || state.stage === 'preparing') {
     return (
-      <div className="photo" aria-busy="true">
-        {preview}
-        <p className="muted" role="status">
-          Reading the photo…
-        </p>
-        <button
-          type="button"
-          className="button secondary"
-          onClick={() => {
-            attempt.current++;
-            setState({ stage: 'review', photo, drafts: [manualDraft()] });
-          }}
-        >
-          Type it in instead
-        </button>
-      </div>
+      <>
+        <ScreenHeader id="photo-heading" title="Use a photo" onClose={onClose} />
+        <div className="photo-card">
+          <span className="photo-card-icon" aria-hidden="true">
+            <CameraIcon />
+          </span>
+          <h2>Photograph the label</h2>
+          <p>
+            One product, a few together, or a whole shelf. We read the names and dates, and you
+            check them before anything is added.
+          </p>
+          {state.stage === 'pick' && state.error && (
+            <p className="form-error" role="alert">
+              {READ_FAILURE_MESSAGES[state.error]}
+            </p>
+          )}
+          <div className="stack-actions">
+            <PhotoButtons
+              onFile={(f) => void onFile(f)}
+              disabled={state.stage === 'preparing'}
+              chooseLabel="Choose photo"
+              className="button block"
+            />
+          </div>
+          {state.stage === 'preparing' && (
+            <p className="muted" role="status">
+              Getting the photo ready…
+            </p>
+          )}
+        </div>
+      </>
     );
   }
 
-  const { drafts, failure } = state;
-  const signedIn = auth.status === 'signed_in' && !!store;
-  const failureMessage =
-    failure === 'nothing_found'
-      ? 'No food products found in that photo. Type the item in, or try another photo.'
-      : failure
-        ? `${READ_FAILURE_MESSAGES[failure]} Type the item in below${isRetryable(failure) ? ', or try again' : ''}.`
-        : null;
+  if (state.stage === 'reading') {
+    const { photo } = state;
+    return (
+      <>
+        <ScreenHeader id="photo-heading" title="Use a photo" onClose={onClose} />
+        <div className="photo-card" aria-busy="true">
+          <img
+            className="photo-preview"
+            src={photo.url}
+            alt="Your photo"
+            data-width={photo.width}
+            data-height={photo.height}
+          />
+          <p className="review-status" role="status">
+            <span className="spinner" aria-hidden="true" />
+            Reading the photo…
+          </p>
+          <button
+            type="button"
+            className="button secondary block"
+            onClick={() => {
+              attempt.current++;
+              setState({ stage: 'manual', photo });
+            }}
+          >
+            Add it yourself instead
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  if (state.stage === 'manual') {
+    const { photo } = state;
+    return (
+      <>
+        <ScreenHeader id="photo-heading" title="Add it yourself" onClose={onClose} />
+        <ManualAddForm
+          defaultLocation="fridge"
+          source="photo"
+          rules={rules}
+          lead={
+            <div className="photo-lead">
+              {thumb(photo)}
+              <span className="photo-lead-text">
+                <span className="photo-lead-title">
+                  {signedIn ? 'We’ll keep this photo' : 'Your photo'}
+                </span>
+                <span className="photo-lead-sub">
+                  {signedIn
+                    ? 'A small copy is saved with the item so you can see what it was.'
+                    : 'Sign in to keep photos with your items.'}
+                </span>
+              </span>
+            </div>
+          }
+          onSubmit={async (item: NewItem) => {
+            const path = await keepPhoto(photo, true);
+            await repo.items.create(path ? { ...item, thumbnail_path: path } : item);
+            onDone(1);
+          }}
+        />
+      </>
+    );
+  }
+
+  if (state.stage === 'failed') {
+    const { photo, failure } = state;
+    const retryable = failure !== 'nothing_found' && isRetryable(failure);
+    return (
+      <>
+        <ScreenHeader id="photo-heading" title="Use a photo" onClose={onClose} />
+        <div className="photo-card" role="alert">
+          <div className="photo-failed-head">
+            {thumb(photo)}
+            <span className="problem-icon soon" aria-hidden="true">
+              <WarningIcon />
+            </span>
+          </div>
+          <h2>
+            {failure === 'nothing_found'
+              ? 'We couldn’t find any food'
+              : 'We couldn’t read this one'}
+          </h2>
+          <p>
+            {failure === 'nothing_found'
+              ? 'No food products showed up in that photo.'
+              : failure === 'unreadable'
+                ? 'The label was too blurry or too dark.'
+                : READ_FAILURE_MESSAGES[failure]}{' '}
+            You can add it yourself and we’ll keep the photo with the item.
+          </p>
+          <div className="stack-actions">
+            <button
+              type="button"
+              className="button block"
+              onClick={() => setState({ stage: 'manual', photo })}
+            >
+              Add it yourself
+            </button>
+            {retryable && (
+              <button
+                type="button"
+                className="button secondary block"
+                onClick={() => void read(photo)}
+              >
+                Try again
+              </button>
+            )}
+            {photoButtons('Try another photo', 'button secondary block')}
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  const { photo, drafts } = state;
+  const estimated = drafts.some((d) => d.auto_estimate && d.expiry_date);
+  const flagged = drafts.some((d) => d.flagged.name || d.flagged.expiry_date);
+  const lead =
+    estimated && !flagged
+      ? {
+          title: drafts.length === 1 ? 'No date on the label' : 'Some labels had no date',
+          sub: 'We estimated one from the kind of food. Change it if you know better.',
+        }
+      : {
+          title: drafts.length === 1 ? 'Here’s what we read' : `We found ${drafts.length} items`,
+          sub: 'Tap anything that’s wrong. Fields marked Check were hard to read.',
+        };
 
   async function confirm() {
     const found: Record<string, DraftProblem> = {};
@@ -249,248 +357,279 @@ export function PhotoScreen({ remote, store, onDone, onCancel, rules = SHELF_LIF
     setSaving(true);
     setSaveError(null);
     try {
-      let thumbnailPath: string | undefined;
-      if (signedIn && keepThumbnail) {
-        const name = crypto.randomUUID();
-        const thumb = await makeThumbnail(photo.blob);
-        thumbnailPath = (await store!.upload(`${name}-thumb.jpg`, thumb.blob)) ?? undefined;
-        // "Keep original photos" keeps the full photo as sent for reading (Req 8.2).
-        if (thumbnailPath && keepPhotos) await store!.upload(`${name}.jpg`, photo.blob);
-      }
-      for (const d of drafts) await repo.items.create(toNewItem(d, thumbnailPath));
-      onDone(drafts[0]?.location);
+      const path = await keepPhoto(photo, keepThumbnail);
+      for (const d of drafts) await repo.items.create(toNewItem(d, path));
+      onDone(drafts.length);
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : 'Could not save the items.');
+      setSaveError(error instanceof Error ? error.message : 'Could not add the items.');
       setSaving(false);
     }
   }
 
+  const editingDraft = drafts.find((d) => d.key === editing?.key);
+  const single = drafts.length === 1 ? drafts[0]! : null;
+
   return (
-    <div className="photo">
-      {preview}
-      {failureMessage && (
-        <div className="photo-failure" role="alert">
-          <p>{failureMessage}</p>
-          {failure && failure !== 'nothing_found' && isRetryable(failure) && (
-            <button type="button" className="chip" onClick={() => void read(photo)}>
-              Try again
-            </button>
-          )}
+    <>
+      <ScreenHeader id="photo-heading" title="Check the photo" onClose={onClose} />
+      <div className="photo-review">
+        <div className="photo-lead">
+          {thumb(photo)}
+          <span className="photo-lead-text">
+            <span className="photo-lead-title">{lead.title}</span>
+            <span className="photo-lead-sub">{lead.sub}</span>
+          </span>
         </div>
-      )}
-      {!failure && (
-        <p className="muted">
-          Found {drafts.length} {drafts.length === 1 ? 'item' : 'items'}. Check anything
-          highlighted, then add them.
-        </p>
-      )}
 
-      <ul className="review-list">
         {drafts.map((d, i) => (
-          <DraftCard
+          <section
             key={d.key}
-            draft={d}
-            index={i}
-            categories={categories}
-            problem={problems[d.key]}
-            onEdit={(patch) => edit(d.key, patch)}
-            onRemove={
-              drafts.length > 1
-                ? () => setDrafts((list) => list.filter((x) => x.key !== d.key))
-                : undefined
-            }
-          />
+            className="photo-draft"
+            aria-label={drafts.length === 1 ? 'What we read' : `Item ${i + 1}`}
+          >
+            {drafts.length > 1 && (
+              <div className="photo-draft-head">
+                <h2>Item {i + 1}</h2>
+                <button
+                  type="button"
+                  className="review-remove"
+                  aria-label={`Remove ${d.name || `item ${i + 1}`}`}
+                  onClick={() => setDrafts((list) => list.filter((x) => x.key !== d.key))}
+                >
+                  <CloseIcon size={16} />
+                </button>
+              </div>
+            )}
+            <div className="field-rows">
+              <FieldRow
+                label="Name"
+                value={d.name || 'Add a name'}
+                check={d.flagged.name}
+                onClick={() => setEditing({ key: d.key, field: 'name' })}
+              />
+              <FieldRow
+                label="Quantity"
+                value={[d.quantity, d.unit].filter(Boolean).join(' ') || 'Not set'}
+                onClick={() => setEditing({ key: d.key, field: 'quantity' })}
+              />
+              <FieldRow
+                label={d.expiry_date ? dateRowLabel(d.expiry_kind) : 'Date'}
+                value={
+                  d.expiry_date ? fullDate(d.expiry_date, d.expiry_kind === 'estimated') : 'No date'
+                }
+                check={d.flagged.expiry_date}
+                estimated={d.auto_estimate && !!d.expiry_date}
+                onClick={() => setEditing({ key: d.key, field: 'date' })}
+              />
+            </div>
+            <LocationPicker value={d.location} onChange={(location) => edit(d.key, { location })} />
+            {problems[d.key] && <p className="form-error">{PROBLEM_MESSAGES[problems[d.key]!]}</p>}
+          </section>
         ))}
-      </ul>
 
-      <div className="chip-row">
-        <button
-          type="button"
-          className="chip"
-          onClick={() => setDrafts((list) => [...list, manualDraft(list.at(-1)?.location)])}
-        >
-          Add another item
-        </button>
-        <PhotoButtons onFile={(f) => void onFile(f)} takeLabel="Retake photo" className="chip" />
+        {signedIn && (
+          <label className="check photo-keep">
+            <input
+              type="checkbox"
+              checked={keepThumbnail}
+              onChange={(e) => setKeepThumbnail(e.target.checked)}
+            />
+            Keep a small thumbnail with {drafts.length === 1 ? 'this item' : 'these items'}
+          </label>
+        )}
+
+        {saveError && (
+          <p className="form-error" role="alert">
+            {saveError}
+          </p>
+        )}
       </div>
 
-      {signedIn && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={keepThumbnail}
-            onChange={(e) => setKeepThumbnail(e.target.checked)}
-          />
-          Keep a small thumbnail with {drafts.length === 1 ? 'this item' : 'these items'}
-        </label>
-      )}
-
-      {saveError && (
-        <p className="form-error" role="alert">
-          {saveError}
-        </p>
-      )}
-      <div className="form-actions review-actions">
-        <button type="button" className="button secondary" onClick={onCancel}>
-          Cancel
-        </button>
+      <div className="action-bar">
+        {photoButtons('Retake', 'button secondary')}
         <button
           type="button"
-          className="button"
+          className="button grow"
           disabled={saving || drafts.length === 0}
           onClick={() => void confirm()}
         >
-          {saving ? 'Saving…' : `Add ${drafts.length} ${drafts.length === 1 ? 'item' : 'items'}`}
+          {saving
+            ? 'Adding…'
+            : single
+              ? `Add to ${LOCATION_LABELS[single.location]}`
+              : `Add ${drafts.length} items`}
         </button>
       </div>
-    </div>
+
+      {editingDraft && editing && (
+        <FieldSheet
+          draft={editingDraft}
+          field={editing.field}
+          rules={rules}
+          today={today}
+          onSave={(patch) => {
+            edit(editingDraft.key, patch);
+            setEditing(null);
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </>
   );
 }
 
-interface CardProps {
-  draft: PhotoDraft;
-  index: number;
-  categories: readonly string[];
-  problem: DraftProblem | undefined;
-  onEdit: (patch: DraftPatch) => void;
-  onRemove?: () => void;
+function FieldRow({
+  label,
+  value,
+  check = false,
+  estimated = false,
+  onClick,
+}: {
+  label: string;
+  value: string;
+  check?: boolean;
+  estimated?: boolean;
+  onClick: () => void;
+}) {
+  const chip = check ? 'Check' : estimated ? 'Estimated' : null;
+  return (
+    <button
+      type="button"
+      className="field-row-button"
+      aria-label={`${label} ${value}${chip ? `, ${chip}` : ''}, change`}
+      onClick={onClick}
+    >
+      <span className="field-row-text">
+        <span className="field-row-label">{label}</span>
+        <span className="field-row-value">{value}</span>
+      </span>
+      <span className="field-row-aside">
+        {chip && <span className="status-chip chip-soon">{chip}</span>}
+        <PencilIcon size={18} />
+      </span>
+    </button>
+  );
 }
 
-function DraftCard({ draft, index, categories, problem, onEdit, onRemove }: CardProps) {
-  const id = useId();
-  const label = draft.name.trim() || `Item ${index + 1}`;
-  const today = toLocalIsoDate();
-  const pastDate = draft.expiry_date && draft.expiry_date < today;
+const FIELD_TITLES: Record<Field, string> = {
+  name: 'Name',
+  quantity: 'Quantity',
+  date: 'Date',
+};
+
+function FieldSheet({
+  draft,
+  field,
+  rules,
+  today,
+  onSave,
+  onClose,
+}: {
+  draft: PhotoDraft;
+  field: Field;
+  rules: readonly ShelfLifeRule[];
+  today: string;
+  onSave: (patch: DraftPatch) => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState(draft.name);
+  const [quantity, setQuantity] = useState(draft.quantity);
+  const [unit, setUnit] = useState(draft.unit);
+  const [choice, setChoice] = useState<DateChoice>(
+    !draft.expiry_date ? 'none' : draft.expiry_kind === 'use_by' ? 'use_by' : 'best_before',
+  );
+  const [date, setDate] = useState(draft.expiry_kind === 'estimated' ? '' : draft.expiry_date);
+  const estimate = estimateExpiry(rules, draft.category || undefined, draft.location, today);
+
+  function save() {
+    if (field === 'name') onSave({ name: name.trim() });
+    else if (field === 'quantity') onSave({ quantity, unit: unit.trim() });
+    else if (choice === 'none')
+      onSave(
+        estimate
+          ? { expiry_date: estimate, expiry_kind: 'estimated' }
+          : { expiry_date: '', expiry_kind: 'best_before' },
+      );
+    else onSave({ expiry_date: date, expiry_kind: choice });
+  }
 
   return (
-    <li className="review-card" aria-label={`Draft ${index + 1}`}>
-      <div className="review-head">
-        <span className="review-title">
-          {label}
-          {draft.brand && <span className="muted"> · {draft.brand}</span>}
-        </span>
-        {onRemove && (
-          <button type="button" className="chip" aria-label={`Remove ${label}`} onClick={onRemove}>
-            ✕
-          </button>
-        )}
-      </div>
-
-      <div className="item-form">
-        <label className={`field${draft.flagged.name ? ' flagged' : ''}`}>
-          <span>Name</span>
-          <input
-            value={draft.name}
-            onChange={(e) => onEdit({ name: e.target.value })}
-            autoComplete="off"
-            aria-invalid={problem === 'name' ? true : undefined}
-            aria-describedby={draft.flagged.name ? `${id}-name-hint` : undefined}
-          />
-        </label>
-        {draft.flagged.name && (
-          <small id={`${id}-name-hint`} className="flag-hint">
-            {LOW_CONFIDENCE_HINT}
-          </small>
-        )}
-
-        <div className="field-row">
-          <label className="field">
-            <span>Location</span>
-            <select
-              value={draft.location}
-              onChange={(e) => onEdit({ location: e.target.value as Location })}
-            >
-              {LOCATIONS.map((l) => (
-                <option key={l} value={l}>
-                  {LOCATION_LABELS[l]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Type</span>
-            <select value={draft.category} onChange={(e) => onEdit({ category: e.target.value })}>
-              <option value="">Other</option>
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {categoryLabel(c)}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-
-        <div className="field-row">
-          <label className="field">
-            <span>Quantity</span>
+    <BottomSheet title={FIELD_TITLES[field]} onClose={onClose} closeButton>
+      <form
+        className="sheet-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save();
+        }}
+      >
+        {field === 'name' && (
+          <>
             <input
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step="any"
-              value={draft.quantity}
-              onChange={(e) => onEdit({ quantity: e.target.value })}
-              aria-invalid={problem === 'quantity' ? true : undefined}
-            />
-          </label>
-          <label className="field">
-            <span>Unit</span>
-            <input
-              value={draft.unit}
-              placeholder="g, L, jar…"
-              onChange={(e) => onEdit({ unit: e.target.value })}
+              className="text-input"
+              aria-label="Name"
+              value={name}
+              autoFocus
               autoComplete="off"
+              onChange={(e) => setName(e.target.value)}
             />
-          </label>
-        </div>
-
-        <div className="field-row">
-          <label className={`field${draft.flagged.expiry_date ? ' flagged' : ''}`}>
-            <span>Expiry date</span>
+            {draft.flagged.name && (
+              <p className="flag-hint">Not sure about this one. Please check it.</p>
+            )}
+          </>
+        )}
+        {field === 'quantity' && (
+          <div className="field-pair">
             <input
-              type="date"
-              value={draft.expiry_date}
-              onChange={(e) =>
-                onEdit({
-                  expiry_date: e.target.value,
-                  expiry_kind:
-                    draft.expiry_kind === 'estimated' ? 'best_before' : draft.expiry_kind,
-                })
-              }
-              aria-describedby={`${id}-date-hint`}
+              className="text-input"
+              aria-label="Quantity"
+              inputMode="decimal"
+              value={quantity}
+              autoFocus
+              onChange={(e) => setQuantity(e.target.value)}
             />
-          </label>
-          {draft.expiry_date && (
-            <label className="field">
-              <span>Date type</span>
-              <select
-                value={draft.expiry_kind}
-                onChange={(e) => onEdit({ expiry_kind: e.target.value as DatedKind })}
-              >
-                {DATE_KINDS.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-        <small id={`${id}-date-hint`} className={draft.flagged.expiry_date ? 'flag-hint' : 'muted'}>
-          {draft.flagged.expiry_date
-            ? `${LOW_CONFIDENCE_HINT}${draft.expiry_text ? ` Printed: “${draft.expiry_text}”.` : ''}`
-            : draft.auto_estimate && draft.expiry_date
-              ? `No date found, so this is an estimate (${formatShortDate(draft.expiry_date, { estimated: true })}).`
-              : draft.expiry_text
-                ? `Printed: “${draft.expiry_text}”.`
-                : !draft.expiry_date
-                  ? 'No date. Leave it empty for things that don’t go off.'
-                  : ''}
-          {pastDate && ' This date has passed.'}
-        </small>
-      </div>
-
-      {problem && <p className="form-error">{PROBLEM_MESSAGES[problem]}</p>}
-    </li>
+            <input
+              className="text-input"
+              aria-label="Unit"
+              placeholder="g, L, jar…"
+              value={unit}
+              autoComplete="off"
+              onChange={(e) => setUnit(e.target.value)}
+            />
+          </div>
+        )}
+        {field === 'date' && (
+          <>
+            <DateChoicePicker value={choice} onChange={setChoice} />
+            {choice !== 'none' ? (
+              <input
+                type="date"
+                className="text-input"
+                aria-label={choice === 'use_by' ? 'Use by date' : 'Best before date'}
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+            ) : (
+              <p className="review-hint">
+                {estimate
+                  ? `We’ll estimate it: good until ${fullDate(estimate, true)}.`
+                  : 'No date, and no reminders for this one.'}
+              </p>
+            )}
+            {draft.flagged.expiry_date && draft.expiry_text && (
+              <p className="flag-hint">Printed: “{draft.expiry_text}”. Please check it.</p>
+            )}
+          </>
+        )}
+        <button
+          type="submit"
+          className="button block"
+          disabled={
+            (field === 'date' && choice !== 'none' && !date) || (field === 'name' && !name.trim())
+          }
+        >
+          Done
+        </button>
+      </form>
+    </BottomSheet>
   );
 }

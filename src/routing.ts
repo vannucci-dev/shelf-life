@@ -14,6 +14,7 @@ export type Route =
   | 'scan'
   | 'scan-review'
   | 'photo'
+  | 'add'
   | 'join';
 
 export const ROUTE_PATHS: Readonly<Record<Route, string>> = {
@@ -25,6 +26,7 @@ export const ROUTE_PATHS: Readonly<Record<Route, string>> = {
   scan: '/scan',
   'scan-review': '/scan/review',
   photo: '/photo',
+  add: '/add',
   // Invite links are `/join/<code>` (task 22); `/join` alone asks for a code.
   join: '/join',
 };

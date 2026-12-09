@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { batchTray } from './batchTray';
 import type { BarcodeReader } from './reader';
@@ -6,7 +6,10 @@ import { ScannerScreen } from './ScannerScreen';
 
 function fakeStream() {
   const track = { stop: vi.fn() };
-  return { stream: { getTracks: () => [track] } as unknown as MediaStream, track };
+  return {
+    stream: { getTracks: () => [track], getVideoTracks: () => [track] } as unknown as MediaStream,
+    track,
+  };
 }
 
 /** A reader that reports whatever `frame` holds on each read. */
@@ -36,22 +39,22 @@ beforeEach(() => {
 
 afterEach(() => vi.useRealTimers());
 
+const noop = () => {};
+
+/** The screen with its required callbacks; tests override what they check. */
+function scanner(props: Partial<Parameters<typeof ScannerScreen>[0]> = {}) {
+  return render(<ScannerScreen onClose={noop} onReview={noop} onAddYourself={noop} {...props} />);
+}
+
 describe('ScannerScreen', () => {
-  it('adds each new code to the tray once while it stays in view, and buzzes', async () => {
+  it('adds each new code to the batch once while it stays in view, and buzzes', async () => {
     const { stream } = fakeStream();
     const { reader, state } = fakeReader();
-    render(
-      <ScannerScreen
-        onDone={() => {}}
-        openCamera={async () => stream}
-        loadReader={async () => reader}
-      />,
-    );
+    scanner({ openCamera: async () => stream, loadReader: async () => reader });
 
-    await screen.findByText(/Point the camera at a barcode/);
+    await screen.findByText(/Point at a barcode/);
     state.frame = ['5000159484695'];
-    const list = await screen.findByRole('list', { name: 'Scanned barcodes' });
-    expect(list).toHaveTextContent('5000159484695');
+    expect(await screen.findByText('Scanned. 1 in this batch')).toHaveAttribute('role', 'status');
 
     // Several more frames with the same code in view.
     await new Promise((r) => setTimeout(r, 350));
@@ -61,46 +64,46 @@ describe('ScannerScreen', () => {
 
     state.frame = ['96385074'];
     await waitFor(() => expect(batchTray.get()).toHaveLength(2));
-    expect(screen.getByRole('heading', { name: /Batch/ })).toHaveTextContent('2 items');
+    expect(screen.getByRole('button', { name: 'Done · check 2 items' })).toBeVisible();
   });
 
   it('stops the camera when it closes', async () => {
     const { stream, track } = fakeStream();
     const { reader } = fakeReader();
-    const { unmount } = render(
-      <ScannerScreen
-        onDone={() => {}}
-        openCamera={async () => stream}
-        loadReader={async () => reader}
-      />,
-    );
-    await screen.findByText(/Point the camera/);
+    const { unmount } = scanner({ openCamera: async () => stream, loadReader: async () => reader });
+    await screen.findByText(/Point at a barcode/);
     unmount();
     expect(track.stop).toHaveBeenCalled();
   });
 
-  it('explains a blocked camera and does not load the reader', async () => {
-    const loadReader = vi.fn();
-    render(
-      <ScannerScreen
-        onDone={() => {}}
-        openCamera={() => Promise.reject(new DOMException('no', 'NotAllowedError'))}
-        loadReader={loadReader}
-      />,
-    );
-    expect(await screen.findByText(/Camera access is blocked/)).toBeInTheDocument();
+  it('explains a blocked camera, offers Try again, and does not load the reader', async () => {
+    const loadReader = vi.fn(() => new Promise<BarcodeReader>(() => {}));
+    const onAddYourself = vi.fn();
+    const { stream } = fakeStream();
+    const openCamera = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException('no', 'NotAllowedError'))
+      .mockResolvedValue(stream);
+    scanner({ openCamera, loadReader, onAddYourself });
+    expect(
+      await screen.findByRole('heading', { name: 'Shelf Life can’t use the camera' }),
+    ).toBeVisible();
     expect(loadReader).not.toHaveBeenCalled();
+    // No Done to tap with nothing scanned: Close leaves.
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add it yourself' }));
+    expect(onAddYourself).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText(/Point at a barcode/);
+    expect(openCamera).toHaveBeenCalledTimes(2);
   });
 
-  it('accepts a typed barcode and rejects a bad one', async () => {
-    render(
-      <ScannerScreen
-        onDone={() => {}}
-        openCamera={() => Promise.reject(new DOMException('none', 'NotFoundError'))}
-      />,
-    );
-    await screen.findByText(/No camera found/);
-    const input = screen.getByLabelText('Type a barcode');
+  it('accepts a typed barcode number and rejects a bad one', async () => {
+    scanner({ openCamera: () => Promise.reject(new DOMException('none', 'NotFoundError')) });
+    await screen.findByRole('heading', { name: 'No camera found' });
+    const input = screen.getByLabelText('Barcode number');
 
     fireEvent.change(input, { target: { value: '5000159484694' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
@@ -113,48 +116,56 @@ describe('ScannerScreen', () => {
       expect.objectContaining({ code: '0036000291452', source: 'typed' }),
     ]);
     expect(input).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Done · check 1 item' })).toBeVisible();
   });
 
-  it('edits counts, removes entries, clears the batch and hands the tray to review', async () => {
+  it('hands the batch to Check your items, and asks before discarding it on Close', async () => {
     const onReview = vi.fn();
+    const onClose = vi.fn();
     act(() => {
       batchTray.add('5000159484695', 'camera');
       batchTray.add('96385074', 'camera');
+      batchTray.add('96385074', 'camera');
     });
-    render(
-      <ScannerScreen
-        onDone={() => {}}
-        onReview={onReview}
-        openCamera={() => Promise.reject(new DOMException('none', 'NotFoundError'))}
-      />,
+    scanner({
+      onReview,
+      onClose,
+      openCamera: () => Promise.reject(new DOMException('none', 'NotFoundError')),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done · check 3 items' }));
+    expect(onReview).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Discard 3 scanned items?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep scanning' }));
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Discard and close',
+      }),
     );
+    expect(onClose).toHaveBeenCalled();
+    expect(batchTray.get()).toEqual([]);
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'One more 96385074' }));
-    expect(screen.getByRole('group', { name: 'Count of 96385074' })).toHaveTextContent('2');
-    fireEvent.click(screen.getByRole('button', { name: 'Remove 5000159484695' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Review 2 items' }));
-    expect(onReview).toHaveBeenCalledWith([
-      expect.objectContaining({ code: '96385074', count: 2 }),
-    ]);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Clear batch' }));
-    expect(screen.getByText(/Scanned barcodes collect here/)).toBeInTheDocument();
+  it('closes straight away with an empty batch', () => {
+    const onClose = vi.fn();
+    scanner({ onClose, openCamera: () => new Promise(() => {}) });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalled();
   });
 
   it('remembers the sound setting', async () => {
-    render(
-      <ScannerScreen
-        onDone={() => {}}
-        openCamera={() => Promise.reject(new DOMException('none', 'NotFoundError'))}
-      />,
-    );
-    const toggle = screen.getByRole('button', { name: 'Sound on' });
+    const { stream } = fakeStream();
+    const { reader } = fakeReader();
+    scanner({ openCamera: async () => stream, loadReader: async () => reader });
+    const toggle = await screen.findByRole('button', { name: 'Scan sound' });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(toggle);
-    expect(screen.getByRole('button', { name: 'Sound off' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
     expect(localStorage.getItem('shelf-life:scan-sound')).toBe('off');
   });
 });

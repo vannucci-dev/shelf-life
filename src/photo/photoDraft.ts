@@ -1,6 +1,7 @@
 import type { NewItem } from '../db';
 import {
   defaultLocationFor,
+  guessCategory,
   estimateExpiry,
   type ExpiryKind,
   type Location,
@@ -69,7 +70,8 @@ export function draftFromExtracted(
   today: string,
 ): PhotoDraft {
   const known = item.category && rules.some((r) => r.category === item.category);
-  const category = known ? item.category! : '';
+  // No usable type from the model: guess one from the name, so a date can still be estimated.
+  const category = known ? item.category! : (guessCategory(item.name) ?? '');
   const printed = item.expiry_date && item.expiry_kind !== 'none';
   const draft: PhotoDraft = {
     key: nextKey(),

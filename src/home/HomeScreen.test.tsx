@@ -152,7 +152,8 @@ describe('Home', () => {
       );
 
       fireEvent.click(screen.getByRole('button', { name: 'Add it yourself' }));
-      expect(screen.getByRole('dialog', { name: 'Add item' })).toBeInTheDocument();
+      expect(window.location.pathname).toBe('/add');
+      expect(await screen.findByRole('heading', { name: 'Add it yourself' })).toBeInTheDocument();
     });
 
     it('scans from the empty kitchen', async () => {

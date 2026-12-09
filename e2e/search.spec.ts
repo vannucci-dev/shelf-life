@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openAddItem } from './nav';
+import { addManually } from './nav';
 
 test('the Inventory search field finds every entry across locations', async ({ page }) => {
   await page.goto('/inventory');
@@ -8,12 +8,7 @@ test('the Inventory search field finds every entry across locations', async ({ p
     ['freezer', 'milk'],
     ['pantry', 'Rice'],
   ] as const) {
-    await openAddItem(page);
-    const sheet = page.getByRole('dialog', { name: 'Add item' });
-    await sheet.getByLabel('Name').fill(name);
-    await sheet.getByLabel('Location').selectOption(location);
-    await sheet.getByRole('button', { name: 'Add' }).click();
-    await expect(sheet).toBeHidden();
+    await addManually(page, { name, location });
   }
 
   // No Search tab or screen any more: the field sits on Inventory, with no sort control.

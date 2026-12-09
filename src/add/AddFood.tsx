@@ -1,20 +1,15 @@
-import { useEffect, useState } from 'react';
-import { toLocalIsoDate, type Item, type Location } from '../domain';
+import { toLocalIsoDate, type Item } from '../domain';
 import { useAddedBy } from '../household/members';
-import { ItemForm, type ItemFormValues } from '../inventory/ItemForm';
 import { LOCATION_LABELS } from '../inventory/locations';
-import { useRepository } from '../inventory/repositoryContext';
 import { useInventory } from '../inventory/useInventory';
 import { BarcodeIcon, BottomSheet, CameraIcon, PencilIcon, Row } from '../ui';
 
 interface Props {
   open: boolean;
-  /** The location the manual form starts on: the Inventory tab that was open, or the fridge. */
-  defaultLocation: Location;
-  /** Opens straight on the item form (Home's "Add it yourself"). */
-  startManual?: boolean;
   onClose: () => void;
   onScan: () => void;
+  /** Add it yourself (ManualAdd board). */
+  onManual: () => void;
   onPhoto: () => void;
 }
 
@@ -35,75 +30,20 @@ function addedToday(items: readonly Item[] | null, today: string): Item[] {
 /**
  * The Add food sheet behind the bottom bar's + (AddItem board, design §11.3):
  * Scan barcode first, then Add it yourself and Use a photo, then what was added today.
- * "Add it yourself" swaps the sheet for the item form.
+ * Each option leaves the sheet for its own full screen (task 28).
  */
-export function AddFood({
-  open,
-  defaultLocation,
-  startManual = false,
-  onClose,
-  onScan,
-  onPhoto,
-}: Props) {
-  const repo = useRepository();
+export function AddFood({ open, onClose, onScan, onManual, onPhoto }: Props) {
   const addedBy = useAddedBy();
   const { items } = useInventory();
-  const [manualChosen, setManual] = useState(false);
-  const manual = manualChosen || startManual;
-  const [notice, setNotice] = useState<string | null>(null);
   const today = toLocalIsoDate();
-
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(null), 4000);
-    return () => clearTimeout(timer);
-  }, [notice]);
-
-  function close() {
-    setManual(false);
-    onClose();
-  }
-
-  async function add(values: ItemFormValues) {
-    const created = await repo.items.create({
-      name: values.name,
-      location: values.location,
-      quantity: values.quantity ?? undefined,
-      unit: values.unit ?? undefined,
-      expiry_date: values.expiry_date ?? undefined,
-      expiry_kind: values.expiry_kind,
-      opened_at: values.opened_at ?? undefined,
-      notes: values.notes ?? undefined,
-    });
-    close();
-    setNotice(`${created.name} added to the ${LOCATION_LABELS[created.location].toLowerCase()}`);
-  }
-
   const recent = addedToday(items, today);
 
   return (
     <>
-      {open && manual && (
-        <BottomSheet title="Add item" onClose={close}>
-          <ItemForm
-            defaultLocation={defaultLocation}
-            submitLabel="Add"
-            onSubmit={add}
-            onCancel={close}
-          />
-        </BottomSheet>
-      )}
-      {open && !manual && (
-        <BottomSheet title="Add food" onClose={close} closeButton className="sheet-tall">
+      {open && (
+        <BottomSheet title="Add food" onClose={onClose} closeButton className="sheet-tall">
           <div className="add-food">
-            <button
-              type="button"
-              className="add-scan"
-              onClick={() => {
-                setManual(false);
-                onScan();
-              }}
-            >
+            <button type="button" className="add-scan" onClick={onScan}>
               <span className="add-scan-icon">
                 <BarcodeIcon />
               </span>
@@ -113,7 +53,7 @@ export function AddFood({
               </span>
             </button>
             <div className="add-options">
-              <button type="button" className="add-option" onClick={() => setManual(true)}>
+              <button type="button" className="add-option" onClick={onManual}>
                 <PencilIcon />
                 <span className="add-option-text">
                   <span className="add-option-title">Add it yourself</span>
@@ -153,11 +93,6 @@ export function AddFood({
             )}
           </div>
         </BottomSheet>
-      )}
-      {notice && (
-        <div className="toast" role="status">
-          {notice}
-        </div>
       )}
     </>
   );

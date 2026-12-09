@@ -3,14 +3,14 @@ import { bigPhoto } from './testPhoto';
 import { openPhoto } from './nav';
 
 // E2E builds have no backend, so the photo can't be read: the screen resizes it,
-// keeps it on show, and offers the manual form instead (Req 2.5).
-test('a photo is resized, and without a backend the item is typed in beside it', async ({
+// says so, and offers Add it yourself with the photo beside the form (Req 2.5).
+test('a photo is resized, and without a backend the item is added by hand beside it', async ({
   page,
 }) => {
   await page.goto('/inventory');
   await openPhoto(page);
   await expect(page).toHaveURL(/\/photo$/);
-  await expect(page.getByRole('heading', { name: 'Add from a photo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Use a photo' })).toBeVisible();
 
   const buffer = await bigPhoto(page, 4032, 3024);
   await page.getByTestId('library-input').setInputFiles({
@@ -19,20 +19,21 @@ test('a photo is resized, and without a backend the item is typed in beside it',
     buffer,
   });
 
-  const preview = page.getByRole('img', { name: 'Your photo' });
-  await expect(preview).toBeVisible();
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText('We couldn’t read this one');
+  await expect(alert).toContainText('Photo reading isn’t set up here');
+  const preview = alert.getByRole('img', { name: 'Your photo' });
   await expect(preview).toHaveAttribute('data-width', '1568');
   await expect(preview).toHaveAttribute('data-height', '1176');
-  await expect(page.getByRole('alert')).toContainText('Photo reading isn’t set up here');
 
-  const card = page.getByRole('listitem', { name: 'Draft 1' });
-  await card.getByLabel('Name').fill('Whole milk');
-  await card.getByLabel('Type').selectOption('milk');
-  await expect(card.getByLabel('Date type')).toHaveValue('estimated');
-  await page.getByRole('button', { name: 'Add 1 item' }).click();
+  await page.getByRole('button', { name: 'Add it yourself' }).click();
+  await expect(page.getByRole('img', { name: 'Your photo' })).toBeVisible();
+  await page.getByLabel('Name').fill('Whole milk');
+  // No date: estimated from the kind of food.
+  await expect(page.getByText(/We’ll estimate about 7 days/)).toBeVisible();
+  await page.getByRole('button', { name: 'Add to Fridge' }).click();
 
   await expect(page).toHaveURL(/\/inventory$/);
-  await expect(page.getByRole('tab', { name: 'Fridge' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.row-title', { hasText: 'Whole milk' })).toBeVisible();
 });
 

@@ -1,9 +1,11 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AddFood } from './add/AddFood.tsx';
+import { ManualAddForm } from './add/ManualAddForm.tsx';
 import { AuthContext } from './auth/authContext.ts';
 import { getAuthService, type AuthService } from './auth/authService.ts';
 import { ReviewScreen } from './barcode/ReviewScreen.tsx';
 import { getBarcodeRemote, type BarcodeRemote } from './barcode/remote.ts';
+import { useWaitingNames } from './barcode/useWaitingNames.ts';
 import { getRepository, type Repository } from './db';
 import { HomeScreen } from './home/HomeScreen.tsx';
 import { RemovedNotice } from './household/RemovedNotice.tsx';
@@ -11,6 +13,7 @@ import { HouseholdContext } from './household/householdContext.ts';
 import { JoinScreen } from './household/JoinScreen.tsx';
 import type { HouseholdRemote } from './household/remote.ts';
 import { InventoryScreen, type LocationFilter } from './inventory/InventoryScreen.tsx';
+import { LOCATION_LABELS } from './inventory/locations.ts';
 import { RepositoryContext } from './inventory/repositoryContext.ts';
 import { PushContext, type Push } from './push/pushContext.ts';
 import { PushPrompt } from './push/PushPrompt.tsx';
@@ -45,7 +48,7 @@ const BAR_TAB: Partial<Record<Route, BarTab>> = {
 };
 
 /** Full-screen flows that hide the bar: scanning, reviewing and reading a photo. */
-const NO_BAR: ReadonlySet<Route> = new Set<Route>(['scan', 'scan-review', 'photo']);
+const NO_BAR: ReadonlySet<Route> = new Set<Route>(['scan', 'scan-review', 'photo', 'add']);
 
 const BAR_HREFS: Readonly<Record<BarTab, string>> = {
   home: ROUTE_PATHS.home,
@@ -98,8 +101,19 @@ export function App({
     sync === undefined ? getSyncRemote() : sync,
   );
   usePushRefresh(auth === undefined ? getAuthService() : auth, push);
-  /** The Add food sheet: closed, its menu, or straight on the item form. */
-  const [adding, setAdding] = useState<false | 'menu' | 'manual'>(false);
+  const barcodeRemote = barcode === undefined ? getBarcodeRemote() : barcode;
+  useWaitingNames(getRepo, barcodeRemote, online);
+  const [adding, setAdding] = useState(false);
+  /** The tab an add flow (scan, photo, Add it yourself) goes back to when it closes or finishes. */
+  const [returnTo, setReturnTo] = useState<Route>('home');
+  const [notice, setNotice] = useState<string | null>(null);
+  const repo = getRepo();
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   const offline = !online && (
     <span className="offline-badge" role="status">
@@ -108,12 +122,21 @@ export function App({
     </span>
   );
 
-  // Audio may only start from a tap, so unlock the scan beep before opening the scanner.
-  const startScan = () => {
-    primeScanFeedback();
+  /** Opens an add flow, remembering the tab to come back to. */
+  const startAdd = (flow: 'scan' | 'photo' | 'add') => {
+    if (BAR_TAB[route]) setReturnTo(route === 'use-soon' ? 'home' : route);
+    // Audio may only start from a tap, so unlock the scan beep before opening the scanner.
+    if (flow === 'scan') primeScanFeedback();
     setAdding(false);
-    navigate('scan');
+    navigate(flow);
   };
+  const startScan = () => startAdd('scan');
+  const leaveAdd = () => navigate(returnTo);
+  const finishAdd = (text: string) => {
+    setNotice(text);
+    leaveAdd();
+  };
+  const addedText = (n: number) => `${n} ${n === 1 ? 'item' : 'items'} added`;
 
   /** A screen: the shared header over its content, labelled by the heading. */
   const page = (
@@ -148,42 +171,52 @@ export function App({
           <JoinScreen code={joinCodeFromPath(pathname)} onDone={() => navigate('inventory')} />,
         );
       case 'photo':
-        return page(
-          'photo-heading',
-          'Add from a photo',
-          <PhotoScreen
-            remote={extractRemote}
-            store={photos === undefined ? getPhotoStore() : photos}
-            onCancel={() => navigate('inventory')}
-            onDone={(location) => {
-              if (location) setSelected(location);
-              navigate('inventory');
-            }}
-          />,
+        return (
+          <main aria-labelledby="photo-heading">
+            <PhotoScreen
+              remote={extractRemote}
+              store={photos === undefined ? getPhotoStore() : photos}
+              onClose={leaveAdd}
+              onDone={(n) => finishAdd(addedText(n))}
+            />
+          </main>
         );
       case 'scan':
-        return page(
-          'scan-heading',
-          'Scan barcodes',
-          <ScannerScreen
-            onDone={() => navigate('inventory')}
-            onReview={() => navigate('scan-review')}
-          />,
+        return (
+          <main aria-labelledby="scan-heading">
+            <ScannerScreen
+              onClose={leaveAdd}
+              onReview={() => navigate('scan-review')}
+              onAddYourself={() => navigate('add')}
+            />
+          </main>
         );
       case 'scan-review':
+        return (
+          <main aria-labelledby="review-heading">
+            <ReviewScreen
+              remote={barcodeRemote}
+              extract={extractRemote}
+              onScanMore={() => navigate('scan')}
+              onClose={leaveAdd}
+              onDone={(n) => finishAdd(addedText(n))}
+            />
+          </main>
+        );
+      case 'add':
         return page(
-          'review-heading',
-          'Review scanned items',
-          <ReviewScreen
-            remote={barcode === undefined ? getBarcodeRemote() : barcode}
-            extract={extractRemote}
-            onBack={() => navigate('scan')}
-            onDone={(location) => {
-              if (location) setSelected(location);
-              navigate('inventory');
+          'add-heading',
+          'Add it yourself',
+          <ManualAddForm
+            defaultLocation={selected === 'all' ? 'fridge' : selected}
+            onSubmit={async (item) => {
+              const created = await repo.items.create(item);
+              finishAdd(
+                `${created.name} added to the ${LOCATION_LABELS[created.location].toLowerCase()}`,
+              );
             }}
           />,
-          { caption: false },
+          { onClose: leaveAdd },
         );
       case 'settings':
         return page('settings-heading', 'Settings', <SettingsScreen />);
@@ -203,7 +236,7 @@ export function App({
               selected={selected}
               onSelect={setSelected}
               onScan={startScan}
-              onAddManually={() => setAdding('manual')}
+              onAddManually={() => startAdd('add')}
             />
           </>,
         );
@@ -217,7 +250,7 @@ export function App({
             <HomeScreen
               online={online}
               onScan={startScan}
-              onAddManually={() => setAdding('manual')}
+              onAddManually={() => startAdd('add')}
               recipesHref={ROUTE_PATHS.recipes}
               onRecipes={() => navigate('recipes')}
               joinHref={ROUTE_PATHS.join}
@@ -245,21 +278,23 @@ export function App({
                       active={BAR_TAB[route] ?? null}
                       hrefs={BAR_HREFS}
                       onNavigate={(tab) => navigate(tab)}
-                      onAdd={() => setAdding('menu')}
+                      onAdd={() => setAdding(true)}
                     />
                   )}
 
                   <AddFood
-                    open={adding !== false}
-                    startManual={adding === 'manual'}
-                    defaultLocation={selected === 'all' ? 'fridge' : selected}
+                    open={adding}
                     onClose={() => setAdding(false)}
                     onScan={startScan}
-                    onPhoto={() => {
-                      setAdding(false);
-                      navigate('photo');
-                    }}
+                    onManual={() => startAdd('add')}
+                    onPhoto={() => startAdd('photo')}
                   />
+
+                  {notice && (
+                    <div className={NO_BAR.has(route) ? 'toast no-bar' : 'toast'} role="status">
+                      {notice}
+                    </div>
+                  )}
 
                   <UpdatePrompt />
                 </div>

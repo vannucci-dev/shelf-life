@@ -33,7 +33,7 @@ function classify(err: unknown): CameraError {
 export function useCamera(
   videoRef: RefObject<HTMLVideoElement | null>,
   open: () => Promise<MediaStream>,
-): CameraState {
+): CameraState & { retry: () => void } {
   const [state, setState] = useState<CameraState>(() =>
     !window.isSecureContext
       ? { status: 'error', error: 'insecure' }
@@ -44,6 +44,8 @@ export function useCamera(
   const blocked =
     state.status === 'error' && (state.error === 'insecure' || state.error === 'unsupported');
   const openRef = useRef(open);
+  /** Bumped by "Try again" after the user allows the camera (CameraDenied board). */
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (blocked) return;
@@ -94,7 +96,7 @@ export function useCamera(
       document.removeEventListener('visibilitychange', onVisibility);
       stop();
     };
-  }, [blocked, videoRef]);
+  }, [blocked, videoRef, attempt]);
 
-  return state;
+  return { ...state, retry: () => setAttempt((n) => n + 1) };
 }

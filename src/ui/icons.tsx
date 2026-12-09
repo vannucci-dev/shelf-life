@@ -143,6 +143,60 @@ export const SmallPlusIcon = (p: P) => (
   </Icon>
 );
 
+/* Adding food (task 28). */
+export const ChevronDownIcon = (p: P) => (
+  <Icon size={14} strokeWidth={2.4} {...p}>
+    <path d="m6 9 6 6 6-6" />
+  </Icon>
+);
+
+export const TorchIcon = (p: P) => (
+  <Icon size={24} {...p}>
+    <path d="M18 6 6 6l2 5v9a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-9z" />
+    <path d="M6 3h12" />
+    <path d="M12 12v3" />
+  </Icon>
+);
+
+export const CameraOffIcon = (p: P) => (
+  <Icon size={26} {...p}>
+    <path d="M2 2l20 20" />
+    <path d="M7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16" />
+    <path d="M9.5 4h5L17 7h3a2 2 0 0 1 2 2v7.5" />
+    <path d="M14.1 14.1A3 3 0 1 1 9.9 9.9" />
+  </Icon>
+);
+
+export const SoundIcon = ({ off = false, ...p }: P & { off?: boolean }) => (
+  <Icon size={24} {...p}>
+    <path d="M11 5 6 9H2v6h4l5 4z" />
+    {off ? (
+      <path d="m22 9-6 6M16 9l6 6" />
+    ) : (
+      <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" />
+    )}
+  </Icon>
+);
+
+/** A barcode in a scan frame: unknown barcodes and the duplicate sheet. */
+export const ScanFrameIcon = (p: P) => (
+  <Icon size={26} {...p}>
+    <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+    <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+    <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+    <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+    <path d="M7 8v8M11 8v8M14 8v8M17 8v8" />
+  </Icon>
+);
+
+export const WarningIcon = (p: P) => (
+  <Icon size={26} {...p}>
+    <path d="M12 9v4" />
+    <path d="M12 17h.01" />
+    <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+  </Icon>
+);
+
 /* Location control icons (Inventory board). */
 export const AllIcon = (p: P) => (
   <Icon size={20} {...p}>

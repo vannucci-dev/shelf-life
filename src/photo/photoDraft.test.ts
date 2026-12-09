@@ -82,12 +82,22 @@ describe('draftFromExtracted', () => {
 
   it('leaves the date empty when the type has no rule, and drops unknown types', () => {
     const d = draftFromExtracted(
-      extracted({ category: 'mystery', expiry_date: null, expiry_kind: 'none' }),
+      extracted({ name: 'Gochujang', category: 'mystery', expiry_date: null, expiry_kind: 'none' }),
       rules,
       TODAY,
     );
     expect(d.category).toBe('');
     expect(d.expiry_date).toBe('');
+  });
+
+  it('guesses the type from the name when the model gives none, so a date can be estimated', () => {
+    const d = draftFromExtracted(
+      extracted({ name: 'Broccoli', category: null, expiry_date: null, expiry_kind: 'none' }),
+      rules,
+      TODAY,
+    );
+    expect(d.category).toBe('vegetables');
+    expect(d.expiry_kind).toBe('estimated');
   });
 
   it('files stock under its own type, in the pantry', () => {
