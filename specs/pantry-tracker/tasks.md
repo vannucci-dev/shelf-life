@@ -184,7 +184,7 @@ Each slice is one PR that leaves the app working, built from the boards named in
   - Design v0.3 §11 (tokens, components, screen map, screenshot check) and ADR-0008. Tasks 24 to 30 replace the UX review and fixes.
   - _Req: 13 · ADR-0008_
 
-- [ ] **25. Foundations: tokens, font, header, cards, bottom bar, sheets**
+- [x] **25. Foundations: tokens, font, header, cards, bottom bar, sheets**
   - Tokens from design §11.1 in `src/index.css`; remove the dark palette and set `color-scheme: light`. Plus Jakarta Sans self-hosted and precached.
   - `src/ui/`: ScreenHeader (date caption + brown h1, Close on the right), Card, Row, DaysTile, StatusChip, Button, SegmentedControl, BottomSheet (replacing `src/inventory/Sheet.tsx` everywhere), EmptyState, Skeleton.
   - Floating BottomBar (Home, Inventory, +, Recipes, Settings) replaces the top tabs. A `home` route at `/`; until task 26 it shows the current Use soon list in the new style. `/use-soon` (old notifications) lands on Home. + opens the Add food sheet (AddItem board) with barcode first, then photo, then manual. Search stays reachable from a search button in the Inventory header until task 27.

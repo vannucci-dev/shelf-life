@@ -21,7 +21,7 @@ test('an unknown barcode is typed in once, then recognised and restocked', async
   await card.getByLabel('Quantity').fill('6');
   await page.getByRole('button', { name: 'Add 1 item' }).click();
 
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/inventory$/);
   await expect(page.getByRole('tab', { name: 'Fridge' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.item-name', { hasText: 'Farm shop eggs' })).toBeVisible();
 
@@ -31,7 +31,7 @@ test('an unknown barcode is typed in once, then recognised and restocked', async
   await expect(card.getByText('(now 7)')).toBeVisible();
   await page.getByRole('button', { name: 'Add 1 item' }).click();
 
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/inventory$/);
   const rows = page.locator('.item-row', { hasText: 'Farm shop eggs' });
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText('7');

@@ -128,7 +128,7 @@ describe('Add from a photo', () => {
     expect(await repo.items.listActive()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 items' }));
 
-    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    await waitFor(() => expect(window.location.pathname).toBe('/inventory'));
     const items = await repo.items.listActive();
     expect(items.map((i) => [i.name, i.location, i.source, i.expiry_kind]).sort()).toEqual([
       ['Baked beans', 'pantry', 'photo', 'estimated'],
@@ -176,7 +176,7 @@ describe('Add from a photo', () => {
       target: { value: 'Rice' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 items' }));
-    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    await waitFor(() => expect(window.location.pathname).toBe('/inventory'));
     expect((await repo.items.listActive()).map((i) => i.name).sort()).toEqual([
       'Leftover curry',
       'Rice',
@@ -206,7 +206,7 @@ describe('Add from a photo', () => {
     fireEvent.click(keep);
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 item' }));
 
-    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    await waitFor(() => expect(window.location.pathname).toBe('/inventory'));
     // Only the thumbnail: "Keep original photos" is off.
     expect(upload).toHaveBeenCalledTimes(1);
     expect(upload.mock.calls[0]![0]).toMatch(/-thumb\.jpg$/);

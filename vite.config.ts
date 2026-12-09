@@ -42,7 +42,8 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         // Precache the app shell so the app opens with no connection (Req 7.2).
         // The wasm is the barcode reader for browsers without BarcodeDetector (iOS), so scanning works offline.
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,wasm}'],
+        // The woff2 is Plus Jakarta Sans, self-hosted so the app looks the same offline (design §11.1).
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,wasm,woff2}'],
         navigateFallback: '/index.html',
         cleanupOutdatedCaches: true,
         // Push and notification-tap handlers (task 14), from public/push-sw.js.

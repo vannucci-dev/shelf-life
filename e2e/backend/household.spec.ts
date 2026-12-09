@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { fakeBackend, USER } from './fakeBackend';
+import { openAddItem } from '../nav';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -60,8 +61,8 @@ test('join a household with my items, then leave it', async ({ page }) => {
   };
 
   // Something of my own first, synced to the server.
-  await page.goto('/');
-  await page.getByRole('button', { name: '+ Add item' }).click();
+  await page.goto('/inventory');
+  await openAddItem(page);
   const sheet = page.getByRole('dialog', { name: 'Add item' });
   await sheet.getByLabel('Name').fill('My oat milk');
   await sheet.getByRole('button', { name: 'Add' }).click();

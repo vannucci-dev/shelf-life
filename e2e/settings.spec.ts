@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { openAddItem } from './nav';
 
 test('settings save across reloads and export downloads a CSV', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/inventory');
   await page.getByRole('tab', { name: 'Pantry' }).click();
-  await page.getByRole('button', { name: '+ Add item' }).click();
+  await openAddItem(page);
   const sheet = page.getByRole('dialog', { name: 'Add item' });
   await sheet.getByLabel('Name').fill('Rice, basmati');
   await sheet.getByRole('button', { name: 'Add' }).click();

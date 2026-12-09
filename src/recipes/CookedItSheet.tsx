@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Item } from '../domain';
-import { Sheet } from '../inventory/Sheet';
+import { BottomSheet } from '../ui';
 import { cookedChanges, cookedPlan, type CookedChange } from './cookedIt';
 import type { SuggestedRecipe } from './remote';
 
@@ -65,7 +65,7 @@ export function CookedItSheet({ recipe, items, onApply, onClose }: Props) {
   }
 
   return (
-    <Sheet title={`Cooked ${recipe.title}?`} onClose={onClose}>
+    <BottomSheet title={`Cooked ${recipe.title}?`} onClose={onClose}>
       {plan.rows.length === 0 ? (
         <p className="muted">
           None of the items this recipe used are still in your inventory, so there’s nothing to
@@ -154,6 +154,6 @@ export function CookedItSheet({ recipe, items, onApply, onClose }: Props) {
           Cancel
         </button>
       </div>
-    </Sheet>
+    </BottomSheet>
   );
 }

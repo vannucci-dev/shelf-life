@@ -42,7 +42,7 @@ function pulled(id: string, name: string, createdBy: string): Item {
   };
 }
 
-async function openWith(household: ReturnType<typeof fakeHousehold>, path = '/') {
+async function openWith(household: ReturnType<typeof fakeHousehold>, path = '/inventory') {
   const repo = testRepository();
   await repo.sync.applyRemote('items', [
     pulled('aaaaaaaa-0000-4000-8000-000000000001', 'Milk', 'user-1'),

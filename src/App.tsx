@@ -1,4 +1,5 @@
-import { useCallback, useState, type MouseEvent } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
+import { AddFood } from './add/AddFood.tsx';
 import { AuthContext } from './auth/authContext.ts';
 import { getAuthService, type AuthService } from './auth/authService.ts';
 import { ReviewScreen } from './barcode/ReviewScreen.tsx';
@@ -12,13 +13,20 @@ import type { Location } from './domain';
 import { InventoryScreen } from './inventory/InventoryScreen.tsx';
 import { LOCATION_LABELS } from './inventory/locations.ts';
 import { RepositoryContext } from './inventory/repositoryContext.ts';
-import { LocationTabs, type LocationTab } from './LocationTabs.tsx';
 import { PushContext, type Push } from './push/pushContext.ts';
 import { PushPrompt } from './push/PushPrompt.tsx';
 import { usePushRefresh } from './push/usePushRefresh.ts';
 import { UpdatePrompt } from './pwa/UpdatePrompt.tsx';
 import { useOnlineStatus } from './pwa/useOnlineStatus.ts';
 import { joinCodeFromPath, ROUTE_PATHS, usePathname, useRoute, type Route } from './routing.ts';
+import {
+  BottomBar,
+  ScreenHeader,
+  SearchIcon,
+  SegmentedControl,
+  type BarTab,
+  type Segment,
+} from './ui';
 import { PhotoScreen } from './photo/PhotoScreen.tsx';
 import {
   getExtractRemote,
@@ -37,23 +45,29 @@ import { SyncNowContext, SyncStatusContext } from './sync/syncStatus.ts';
 import { useSync } from './sync/useSync.ts';
 import { UseSoonScreen } from './use-soon/UseSoonScreen.tsx';
 
-const TABS: readonly LocationTab[] = (Object.keys(LOCATION_LABELS) as Location[]).map((id) => ({
-  id,
-  label: LOCATION_LABELS[id],
-}));
+const LOCATION_SEGMENTS: readonly Segment[] = (Object.keys(LOCATION_LABELS) as Location[]).map(
+  (id) => ({ id, label: LOCATION_LABELS[id] }),
+);
 
-const VIEWS: readonly { route: Route; label: string }[] = [
-  { route: 'inventory', label: 'Inventory' },
-  { route: 'use-soon', label: 'Use soon' },
-  { route: 'search', label: 'Search' },
-  { route: 'recipes', label: 'Recipes' },
-  { route: 'settings', label: 'Settings' },
-];
+/** Which bottom-bar tab each route lights up. */
+const BAR_TAB: Partial<Record<Route, BarTab>> = {
+  home: 'home',
+  'use-soon': 'home',
+  inventory: 'inventory',
+  search: 'inventory',
+  recipes: 'recipes',
+  settings: 'settings',
+};
 
-/** Let Cmd/Ctrl/Shift-click open links in a new tab as usual. */
-function isModifiedClick(e: MouseEvent<HTMLAnchorElement>) {
-  return e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0;
-}
+/** Full-screen flows that hide the bar: scanning, reviewing and reading a photo. */
+const NO_BAR: ReadonlySet<Route> = new Set<Route>(['scan', 'scan-review', 'photo']);
+
+const BAR_HREFS: Readonly<Record<BarTab, string>> = {
+  home: ROUTE_PATHS.home,
+  inventory: ROUTE_PATHS.inventory,
+  recipes: ROUTE_PATHS.recipes,
+  settings: ROUTE_PATHS.settings,
+};
 
 interface Props {
   /** Defaults to the app-wide repository. Tests pass one on a throwaway database. */
@@ -99,6 +113,145 @@ export function App({
     sync === undefined ? getSyncRemote() : sync,
   );
   usePushRefresh(auth === undefined ? getAuthService() : auth, push);
+  const [adding, setAdding] = useState(false);
+
+  const offline = !online && (
+    <span className="offline-badge" role="status">
+      Offline
+    </span>
+  );
+
+  /** A screen: the shared header over its content, labelled by the heading. */
+  const page = (
+    id: string,
+    title: string,
+    content: ReactNode,
+    header?: Partial<{ onClose: () => void; caption: boolean; actions: ReactNode }>,
+  ) => (
+    <main aria-labelledby={id}>
+      <ScreenHeader
+        id={id}
+        title={title}
+        caption={header?.caption}
+        onClose={header?.onClose}
+        actions={
+          <>
+            {offline}
+            {header?.actions}
+          </>
+        }
+      />
+      {content}
+    </main>
+  );
+
+  function screen(current: Route): ReactNode {
+    switch (current) {
+      case 'join':
+        return page(
+          'join-heading',
+          'Join a household',
+          <JoinScreen code={joinCodeFromPath(pathname)} onDone={() => navigate('inventory')} />,
+        );
+      case 'photo':
+        return page(
+          'photo-heading',
+          'Add from a photo',
+          <PhotoScreen
+            remote={extractRemote}
+            store={photos === undefined ? getPhotoStore() : photos}
+            onCancel={() => navigate('inventory')}
+            onDone={(location) => {
+              if (location) setSelected(location);
+              navigate('inventory');
+            }}
+          />,
+        );
+      case 'scan':
+        return page(
+          'scan-heading',
+          'Scan barcodes',
+          <ScannerScreen
+            onDone={() => navigate('inventory')}
+            onReview={() => navigate('scan-review')}
+          />,
+        );
+      case 'scan-review':
+        return page(
+          'review-heading',
+          'Review scanned items',
+          <ReviewScreen
+            remote={barcode === undefined ? getBarcodeRemote() : barcode}
+            extract={extractRemote}
+            onBack={() => navigate('scan')}
+            onDone={(location) => {
+              if (location) setSelected(location);
+              navigate('inventory');
+            }}
+          />,
+          { caption: false },
+        );
+      case 'settings':
+        return page('settings-heading', 'Settings', <SettingsScreen />);
+      case 'recipes':
+        return page(
+          'recipes-heading',
+          'Recipes',
+          <RecipesScreen remote={recipes === undefined ? getRecipesRemote() : recipes} />,
+        );
+      case 'search':
+        return page('search-heading', 'Search', <SearchScreen />, {
+          onClose: () => navigate('inventory'),
+        });
+      case 'inventory':
+        return (
+          <>
+            <ScreenHeader
+              title="Inventory"
+              actions={
+                <>
+                  {offline}
+                  {/* Until task 27 puts a search field on this screen. */}
+                  <a
+                    href={ROUTE_PATHS.search}
+                    className="round-button"
+                    aria-label="Search"
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
+                        return;
+                      e.preventDefault();
+                      navigate('search');
+                    }}
+                  >
+                    <SearchIcon />
+                  </a>
+                </>
+              }
+            />
+            <PushPrompt />
+            <SegmentedControl
+              label="Locations"
+              segments={LOCATION_SEGMENTS}
+              selected={selected}
+              onSelect={(id) => setSelected(id as Location)}
+            />
+            <main role="tabpanel" id={`panel-${selected}`} aria-labelledby={`tab-${selected}`}>
+              <InventoryScreen key={selected} location={selected} />
+            </main>
+          </>
+        );
+      default:
+        // Home, and /use-soon from notifications (Req 5.3). Task 26 builds the real Home.
+        return page(
+          'home-heading',
+          'Shelf Life',
+          <>
+            <PushPrompt />
+            <UseSoonScreen />
+          </>,
+        );
+    }
+  }
 
   return (
     <RepositoryContext.Provider value={repository ?? null}>
@@ -107,164 +260,35 @@ export function App({
           <SyncNowContext.Provider value={syncNow}>
             <HouseholdContext.Provider value={household}>
               <PushContext.Provider value={push}>
-                <div className="app">
-                  <header className="app-header">
-                    <h1>Shelf Life</h1>
-                    <div className="app-header-actions">
-                      {!online && (
-                        <span className="offline-badge" role="status">
-                          Offline
-                        </span>
-                      )}
-                      <a
-                        href={ROUTE_PATHS.photo}
-                        className="scan-link"
-                        aria-current={route === 'photo' ? 'page' : undefined}
-                        onClick={(e) => {
-                          if (isModifiedClick(e)) return;
-                          e.preventDefault();
-                          navigate('photo');
-                        }}
-                      >
-                        Photo
-                      </a>
-                      <a
-                        href={ROUTE_PATHS.scan}
-                        className="scan-link"
-                        aria-current={
-                          route === 'scan' || route === 'scan-review' ? 'page' : undefined
-                        }
-                        onClick={(e) => {
-                          if (isModifiedClick(e)) return;
-                          e.preventDefault();
-                          // Audio may only start from a tap, so unlock the scan beep here.
-                          primeScanFeedback();
-                          navigate('scan');
-                        }}
-                      >
-                        Scan
-                      </a>
-                    </div>
-                  </header>
-
-                  <nav className="views" aria-label="Views">
-                    {VIEWS.map((view) => (
-                      <a
-                        key={view.route}
-                        href={ROUTE_PATHS[view.route]}
-                        className="view-link"
-                        aria-current={route === view.route ? 'page' : undefined}
-                        onClick={(e) => {
-                          if (isModifiedClick(e)) return;
-                          e.preventDefault();
-                          navigate(view.route);
-                        }}
-                      >
-                        {view.label}
-                      </a>
-                    ))}
-                  </nav>
-
+                <div className={NO_BAR.has(route) ? 'app' : 'app has-bar'}>
                   <RemovedNotice />
 
-                  {route === 'join' ? (
-                    <main aria-labelledby="join-heading">
-                      <h2 id="join-heading" className="view-heading">
-                        Join a household
-                      </h2>
-                      <JoinScreen
-                        code={joinCodeFromPath(pathname)}
-                        onDone={() => navigate('inventory')}
-                      />
-                    </main>
-                  ) : route === 'photo' ? (
-                    <main aria-labelledby="photo-heading">
-                      <h2 id="photo-heading" className="view-heading">
-                        Add from a photo
-                      </h2>
-                      <PhotoScreen
-                        remote={extractRemote}
-                        store={photos === undefined ? getPhotoStore() : photos}
-                        onCancel={() => navigate('inventory')}
-                        onDone={(location) => {
-                          if (location) setSelected(location);
-                          navigate('inventory');
-                        }}
-                      />
-                    </main>
-                  ) : route === 'scan' ? (
-                    <main aria-labelledby="scan-heading">
-                      <h2 id="scan-heading" className="view-heading">
-                        Scan barcodes
-                      </h2>
-                      <ScannerScreen
-                        onDone={() => navigate('inventory')}
-                        onReview={() => navigate('scan-review')}
-                      />
-                    </main>
-                  ) : route === 'scan-review' ? (
-                    <main aria-labelledby="review-heading">
-                      <h2 id="review-heading" className="view-heading">
-                        Review scanned items
-                      </h2>
-                      <ReviewScreen
-                        remote={barcode === undefined ? getBarcodeRemote() : barcode}
-                        extract={extractRemote}
-                        onBack={() => navigate('scan')}
-                        onDone={(location) => {
-                          if (location) setSelected(location);
-                          navigate('inventory');
-                        }}
-                      />
-                    </main>
-                  ) : route === 'settings' ? (
-                    <main aria-labelledby="settings-heading">
-                      <h2 id="settings-heading" className="view-heading">
-                        Settings
-                      </h2>
-                      <SettingsScreen />
-                    </main>
-                  ) : route === 'recipes' ? (
-                    <main aria-labelledby="recipes-heading">
-                      <h2 id="recipes-heading" className="view-heading">
-                        Recipes
-                      </h2>
-                      <RecipesScreen
-                        remote={recipes === undefined ? getRecipesRemote() : recipes}
-                      />
-                    </main>
-                  ) : route === 'search' ? (
-                    <main aria-labelledby="search-heading">
-                      <h2 id="search-heading" className="view-heading">
-                        Search
-                      </h2>
-                      <SearchScreen />
-                    </main>
-                  ) : route === 'use-soon' ? (
-                    <main aria-labelledby="use-soon-heading">
-                      <h2 id="use-soon-heading" className="view-heading">
-                        Use soon
-                      </h2>
-                      <UseSoonScreen />
-                    </main>
-                  ) : (
-                    <>
-                      <PushPrompt />
-                      <LocationTabs
-                        tabs={TABS}
-                        selected={selected}
-                        onSelect={(id) => setSelected(id as Location)}
-                      />
+                  {screen(route)}
 
-                      <main
-                        role="tabpanel"
-                        id={`panel-${selected}`}
-                        aria-labelledby={`tab-${selected}`}
-                      >
-                        <InventoryScreen key={selected} location={selected} />
-                      </main>
-                    </>
+                  {!NO_BAR.has(route) && (
+                    <BottomBar
+                      active={BAR_TAB[route] ?? null}
+                      hrefs={BAR_HREFS}
+                      onNavigate={(tab) => navigate(tab)}
+                      onAdd={() => setAdding(true)}
+                    />
                   )}
+
+                  <AddFood
+                    open={adding}
+                    defaultLocation={selected}
+                    onClose={() => setAdding(false)}
+                    onScan={() => {
+                      // Audio may only start from a tap, so unlock the scan beep here.
+                      primeScanFeedback();
+                      setAdding(false);
+                      navigate('scan');
+                    }}
+                    onPhoto={() => {
+                      setAdding(false);
+                      navigate('photo');
+                    }}
+                  />
 
                   <UpdatePrompt />
                 </div>

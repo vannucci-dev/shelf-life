@@ -1,13 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { bigPhoto } from './testPhoto';
+import { openPhoto } from './nav';
 
 // E2E builds have no backend, so the photo can't be read: the screen resizes it,
 // keeps it on show, and offers the manual form instead (Req 2.5).
 test('a photo is resized, and without a backend the item is typed in beside it', async ({
   page,
 }) => {
-  await page.goto('/');
-  await page.getByRole('link', { name: 'Photo' }).click();
+  await page.goto('/inventory');
+  await openPhoto(page);
   await expect(page).toHaveURL(/\/photo$/);
   await expect(page.getByRole('heading', { name: 'Add from a photo' })).toBeVisible();
 
@@ -30,7 +31,7 @@ test('a photo is resized, and without a backend the item is typed in beside it',
   await expect(card.getByLabel('Date type')).toHaveValue('estimated');
   await page.getByRole('button', { name: 'Add 1 item' }).click();
 
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/inventory$/);
   await expect(page.getByRole('tab', { name: 'Fridge' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.item-name', { hasText: 'Whole milk' })).toBeVisible();
 });

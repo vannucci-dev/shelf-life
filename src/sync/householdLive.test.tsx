@@ -37,7 +37,7 @@ function quantityOf(name: string) {
 
 describe('live household sync', () => {
   it("shows another member's quantity change without waiting for the timer", async () => {
-    window.history.replaceState(null, '', '/');
+    window.history.replaceState(null, '', '/inventory');
     const server = household();
     const ann = await annWithEggs(server);
     render(
@@ -55,7 +55,7 @@ describe('live household sync', () => {
   });
 
   it('sends a quantity change to the household right after the tap', async () => {
-    window.history.replaceState(null, '', '/');
+    window.history.replaceState(null, '', '/inventory');
     const server = household();
     const ann = await annWithEggs(server);
     render(

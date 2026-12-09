@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { fakeBackend, USER } from './fakeBackend';
+import { openAddItem } from '../nav';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -25,7 +26,7 @@ test('sign in, edit offline, and the change syncs when the connection returns', 
   backend.offline = true;
   await expect(page.getByRole('status').filter({ hasText: 'Offline' })).toBeVisible();
   await page.getByRole('link', { name: 'Inventory' }).click();
-  await page.getByRole('button', { name: '+ Add item' }).click();
+  await openAddItem(page);
   const sheet = page.getByRole('dialog', { name: 'Add item' });
   await sheet.getByLabel('Name').fill('Oat milk');
   await sheet.getByLabel('Quantity').fill('2');
@@ -90,7 +91,7 @@ test("a household member's quantity change shows here without reopening the app"
   };
   backend.insertRemote('items', eggs);
 
-  await page.goto('/');
+  await page.goto('/inventory');
   const row = page.getByRole('listitem').filter({ hasText: 'Eggs' });
   await expect(row.getByRole('status')).toHaveText('6');
   await expect.poll(() => backend.realtimeTables()).toContain('items');

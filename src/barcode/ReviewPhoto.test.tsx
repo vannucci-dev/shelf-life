@@ -126,7 +126,7 @@ describe('Photos on the scan review screen', () => {
     expect(within(card).getByLabelText('Quantity')).toHaveValue(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Add 1 item' }));
-    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    await waitFor(() => expect(window.location.pathname).toBe('/inventory'));
     expect(await repo.overrides.get(MYSTERY)).toMatchObject({ name: 'Oat drink' });
   });
 });
