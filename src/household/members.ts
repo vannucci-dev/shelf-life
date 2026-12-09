@@ -98,6 +98,8 @@ function subscribe(listener: () => void) {
  */
 export interface AddedBy {
   text: string;
+  /** Just the person: "you", "Ben" or "a former member". */
+  who: string;
   mine: boolean;
 }
 
@@ -105,7 +107,7 @@ export interface AddedBy {
  * Returns a function that says who added an item, or `null` when it shouldn't
  * be shown: signed out, a household of one, or someone who isn't known (yet).
  */
-export function useAddedBy(): (item: Item) => AddedBy | null {
+export function useAddedBy(): (item: Pick<Item, 'created_by'>) => AddedBy | null {
   const auth = useAuthService();
   const authState = useAuthState(auth);
   const remote = useHouseholdRemote();
@@ -124,7 +126,7 @@ export function useAddedBy(): (item: Item) => AddedBy | null {
   }, [remote, userId]);
 
   return useCallback(
-    (item: Item) => {
+    (item: Pick<Item, 'created_by'>) => {
       if (!userId || !snapshot) return null;
       const by = item.created_by ?? userId;
       const member = snapshot.members.find((m) => m.user_id === by);
@@ -139,9 +141,9 @@ export function useAddedBy(): (item: Item) => AddedBy | null {
         return null;
       }
       if (snapshot.members.length < 2) return null;
-      if (by === userId) return { text: 'Added by you', mine: true };
-      if (member) return { text: `Added by ${member.name}`, mine: false };
-      return { text: 'Added by a former member', mine: false };
+      if (by === userId) return { text: 'Added by you', who: 'you', mine: true };
+      if (member) return { text: `Added by ${member.name}`, who: member.name, mine: false };
+      return { text: 'Added by a former member', who: 'a former member', mine: false };
     },
     [userId, snapshot, remote],
   );

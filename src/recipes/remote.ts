@@ -11,10 +11,9 @@ import type { CompactItem } from './compactInventory';
 export const DIETS = ['vegetarian', 'vegan', 'gluten_free', 'dairy_free', 'nut_free'] as const;
 export type Diet = (typeof DIETS)[number];
 
+/** The diet comes from Settings (Req 10.4). There is no time filter for now. */
 export interface RecipeFilters {
-  max_minutes: number | null;
   diet: Diet[];
-  only_have: boolean;
 }
 
 export type IngredientStatus = 'have' | 'staple' | 'missing';
@@ -51,7 +50,13 @@ export type RecipesFailure =
 export type RecipesResult =
   { status: 'ok'; recipes: SuggestedRecipe[]; cached: boolean } | { status: RecipesFailure };
 
+/** A cache-only lookup: the household's cached answer for this inventory, or a miss. */
+export type LookupResult =
+  { status: 'hit'; recipes: SuggestedRecipe[] } | { status: 'miss' } | { status: RecipesFailure };
+
 export interface RecipesRemote {
+  /** Never calls Claude, so it costs nothing (design §4.3 step 1). */
+  lookup(items: readonly CompactItem[], filters: RecipeFilters): Promise<LookupResult>;
   suggest(
     items: readonly CompactItem[],
     filters: RecipeFilters,
@@ -89,6 +94,7 @@ const responseSchema = z.object({
   recipes: z.array(recipeSchema),
   cached: z.boolean().catch(false),
 });
+const lookupSchema = z.object({ recipes: z.array(recipeSchema).nullable() });
 
 /** Longer than the server's own model budget, so its 504 normally arrives first. */
 const CLIENT_TIMEOUT_MS = 75_000;
@@ -108,33 +114,50 @@ function failureFor(status: number | undefined): RecipesFailure {
   }
 }
 
+type Call = { ok: true; data: unknown } | { ok: false; status: RecipesFailure };
+
 export function createSupabaseRecipesRemote(client: SupabaseClient): RecipesRemote {
-  return {
-    async suggest(items, filters, options = {}) {
-      if (!navigator.onLine) return { status: 'offline' };
-      const { data: session } = await client.auth.getSession();
-      if (!session.session) return { status: 'signed_out' };
-      try {
-        const { data, error } = await client.functions.invoke<unknown>('recipes', {
-          method: 'POST',
-          body: { items, filters, refresh: options.refresh ?? false },
-          timeout: CLIENT_TIMEOUT_MS,
-        });
-        if (error) {
-          const status = (error as { context?: { status?: number } }).context?.status;
-          if (status === undefined && error.name === 'FunctionsFetchError') {
-            return { status: navigator.onLine ? 'timeout' : 'offline' };
-          }
-          return { status: failureFor(status) };
+  async function call(body: Record<string, unknown>): Promise<Call> {
+    if (!navigator.onLine) return { ok: false, status: 'offline' };
+    const { data: session } = await client.auth.getSession();
+    if (!session.session) return { ok: false, status: 'signed_out' };
+    try {
+      const { data, error } = await client.functions.invoke<unknown>('recipes', {
+        method: 'POST',
+        body,
+        timeout: CLIENT_TIMEOUT_MS,
+      });
+      if (error) {
+        const status = (error as { context?: { status?: number } }).context?.status;
+        if (status === undefined && error.name === 'FunctionsFetchError') {
+          return { ok: false, status: navigator.onLine ? 'timeout' : 'offline' };
         }
-        const parsed = responseSchema.safeParse(data);
-        return parsed.success
-          ? { status: 'ok', recipes: parsed.data.recipes, cached: parsed.data.cached }
-          : { status: 'error' };
-      } catch (e) {
-        console.error('recipes failed', e);
-        return { status: 'error' };
+        return { ok: false, status: failureFor(status) };
       }
+      return { ok: true, data };
+    } catch (e) {
+      console.error('recipes failed', e);
+      return { ok: false, status: 'error' };
+    }
+  }
+
+  return {
+    async lookup(items, filters) {
+      const result = await call({ items, filters, cache_only: true });
+      if (!result.ok) return { status: result.status };
+      const parsed = lookupSchema.safeParse(result.data);
+      if (!parsed.success) return { status: 'error' };
+      return parsed.data.recipes
+        ? { status: 'hit', recipes: parsed.data.recipes }
+        : { status: 'miss' };
+    },
+    async suggest(items, filters, options = {}) {
+      const result = await call({ items, filters, refresh: options.refresh ?? false });
+      if (!result.ok) return { status: result.status };
+      const parsed = responseSchema.safeParse(result.data);
+      return parsed.success
+        ? { status: 'ok', recipes: parsed.data.recipes, cached: parsed.data.cached }
+        : { status: 'error' };
     },
   };
 }

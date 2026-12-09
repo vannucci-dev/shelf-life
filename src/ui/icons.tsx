@@ -254,3 +254,28 @@ export const LimeLogo = ({ size = 112 }: P) => (
     </g>
   </svg>
 );
+
+/* Recipes (task 29). */
+export const BookmarkIcon = ({ filled = false, ...p }: P & { filled?: boolean }) => (
+  <Icon size={18} strokeWidth={2.2} fill={filled ? 'currentColor' : 'none'} {...p}>
+    <path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+  </Icon>
+);
+
+export const OpenIcon = (p: P) => (
+  <Icon size={14} strokeWidth={2.4} {...p}>
+    <path d="M7 17 17 7" />
+    <path d="M8 7h9v9" />
+  </Icon>
+);
+
+/** The pot on the Recipes empty state (RecipesEmpty board). */
+export const PotIcon = ({ size = 96 }: P) => (
+  <Icon size={size} strokeWidth={4.5} viewBox="0 0 124 124" stroke="#3d2b1f">
+    <path d="M24 54h76v34a16 16 0 0 1-16 16H40a16 16 0 0 1-16-16z" />
+    <path d="M14 54h96" />
+    <path d="M14 62h10M100 62h10" />
+    <path d="M48 44c0-6 6-6 6-12s-6-6-6-12" />
+    <path d="M66 44c0-6 6-6 6-12s-6-6-6-12" />
+  </Icon>
+);

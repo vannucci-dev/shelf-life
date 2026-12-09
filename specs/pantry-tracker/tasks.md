@@ -216,12 +216,13 @@ Each slice is one PR that leaves the app working, built from the boards named in
   - Boards: Scanner, CameraDenied, ReviewBatch, ReviewBatchLoading, ReviewNotFound, ReviewOffline, DuplicateCheck, DiscardConfirm, ManualAdd, PhotoReview, PhotoEstimated, PhotoFailed.
   - _Req: 2.1–2.7, 9.1–9.6, 13.6, 13.7_
 
-- [ ] **29. Recipes**
+- [x] **29. Recipes**
   - Never search on open: a cache-only lookup (`cache_only` on `/recipes`, never calls Claude); on a miss show "Search with these" (expiring first, untick to leave out, "+ N more") and the Search recipes button (design §4.3).
   - Expired items left out of the request and of "have" (`compactInventory.ts`); Past best before items count as expiring.
   - The search moves to an app-level store so it survives leaving the screen; the skeleton loader shows while it runs. Check that the edge function finishes and writes the cache when the client disconnects.
   - Ideas / Saved tabs, idea cards with have / missing / use-soon ingredients and the source site, Saved list, empty and offline states, Cooked it sheet. Remove the time and "only what I have" filters.
   - Boards: Recipes, RecipesStale, RecipesLoading, RecipesEmpty, RecipesOffline, RecipesSaved, CookedIt.
+  - Done: the search runs as an edge-runtime background task (`EdgeRuntime.waitUntil`), so it finishes and caches its answer if the phone disconnects; after a client timeout the app looks in the cache again. Saved recipes are matched to today's food by name, so they show "You have" and offer Cooked it too. Composites in `docs/screens/task-29/`.
   - _Req: 10.1–10.11_
 
 - [ ] **30. Settings, household and sign-in**

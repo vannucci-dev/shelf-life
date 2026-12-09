@@ -145,7 +145,14 @@ export interface RecipesInput {
   refresh: boolean;
 }
 
-export type ParsedRequest = { ok: true; input: RecipesInput } | { ok: false; error: string };
+export type ParsedRequest =
+  | {
+      ok: true;
+      input: RecipesInput;
+      /** Only answer from the cache, never call the model (design §4.3 step 1). */
+      cacheOnly: boolean;
+    }
+  | { ok: false; error: string };
 
 const shortText = (max: number) =>
   z
@@ -203,15 +210,20 @@ const requestSchema = z.object({
     })
     .default({ max_minutes: null, diet: [], only_have: false }),
   refresh: z.boolean().default(false),
+  cache_only: z.boolean().default(false),
 });
 
 export function parseRequest(body: unknown): ParsedRequest {
   const parsed = requestSchema.safeParse(body);
   if (!parsed.success) return { ok: false, error: 'Send { items, filters }' };
-  const { items, filters, refresh } = parsed.data;
+  const { items, filters, refresh, cache_only } = parsed.data;
   if (items.length === 0) return { ok: false, error: 'The inventory is empty' };
   const unique = new Map(items.map((item) => [item.id, item]));
-  return { ok: true, input: { items: [...unique.values()], filters, refresh } };
+  return {
+    ok: true,
+    input: { items: [...unique.values()], filters, refresh },
+    cacheOnly: cache_only && !refresh,
+  };
 }
 
 /** Bump when the prompt or the answer's shape changes, so cached answers are not reused. */

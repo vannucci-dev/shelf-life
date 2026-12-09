@@ -115,6 +115,16 @@ describe('parseRequest', () => {
         filters: { max_minutes: 30, diet: ['vegan'], only_have: true },
         refresh: false,
       },
+      cacheOnly: false,
+    });
+  });
+
+  it('reads cache_only, which a refresh overrides', () => {
+    const items = [{ id: 'x', name: 'Milk', location: 'fridge' }];
+    expect(parseRequest({ items, cache_only: true })).toMatchObject({ ok: true, cacheOnly: true });
+    expect(parseRequest({ items, cache_only: true, refresh: true })).toMatchObject({
+      ok: true,
+      cacheOnly: false,
     });
   });
 

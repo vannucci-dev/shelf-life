@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { Item } from '../domain';
-import { BottomSheet } from '../ui';
+import { BottomSheet, Button, MinusIcon, SmallPlusIcon } from '../ui';
 import { cookedChanges, cookedPlan, type CookedChange } from './cookedIt';
+import { round, stepFor } from './recipeText';
 import type { SuggestedRecipe } from './remote';
 
 interface Props {
@@ -11,9 +12,11 @@ interface Props {
   onClose: () => void;
 }
 
+type Used = 'all' | 'some' | 'none';
+
 interface Choice {
-  include: boolean;
-  /** The "left" box as typed, so a half-typed number isn't fought over. */
+  used: Used;
+  /** "Left after cooking" as typed, so a half-typed number isn't fought over. */
   left: string;
 }
 
@@ -21,17 +24,21 @@ function formatQuantity(item: Item): string {
   return [item.quantity, item.unit].filter((v) => v !== undefined && v !== '').join(' ');
 }
 
+function initialChoice(item: Item, suggestedLeft: number | null): Choice {
+  if (suggestedLeft === null) return { used: 'none', left: String(item.quantity ?? '') };
+  if (suggestedLeft <= 0) return { used: 'all', left: '0' };
+  return { used: 'some', left: String(suggestedLeft) };
+}
+
 /**
- * The checklist after cooking (Req 10.6): each inventory item the recipe used,
- * with the quantity we think is left. Nothing changes until "Update inventory".
+ * "Cooked it? Nice." (CookedIt board, Req 10.6): for each inventory item the
+ * recipe used, Used all, Some (with how much is left) or None. Our guess from
+ * the recipe's amounts is picked to start with; nothing changes until Update.
  */
 export function CookedItSheet({ recipe, items, onApply, onClose }: Props) {
   const [plan] = useState(() => cookedPlan(recipe, items));
   const [choices, setChoices] = useState<Choice[]>(() =>
-    plan.rows.map((row) => ({
-      include: row.include,
-      left: String(row.suggestedLeft ?? row.item.quantity ?? ''),
-    })),
+    plan.rows.map((row) => initialChoice(row.item, row.suggestedLeft)),
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,15 +47,42 @@ export function CookedItSheet({ recipe, items, onApply, onClose }: Props) {
     setChoices((current) => current.map((c, i) => (i === index ? { ...c, ...patch } : c)));
   }
 
+  function pick(index: number, used: Used) {
+    const item = plan.rows[index]!.item;
+    const choice = choices[index]!;
+    if (used !== 'some') {
+      update(index, { used });
+      return;
+    }
+    // "Some" from elsewhere starts at half, unless a sensible amount is already there.
+    const current = Number(choice.left);
+    const quantity = item.quantity ?? 0;
+    const fine = choice.used === 'some' || (current > 0 && current < quantity);
+    update(index, {
+      used,
+      left: fine ? choice.left : String(round(Math.max(stepFor(item), quantity / 2))),
+    });
+  }
+
+  function nudge(index: number, direction: 1 | -1) {
+    const item = plan.rows[index]!.item;
+    const step = stepFor(item);
+    const current = Number(choices[index]!.left) || 0;
+    const next = Math.min(
+      item.quantity ?? Infinity,
+      Math.max(0, round(current + direction * step)),
+    );
+    update(index, { left: String(next), used: next <= 0 ? 'all' : 'some' });
+  }
+
   const changes = cookedChanges(
     plan.rows.map((row, i) => {
-      const text = choices[i]!.left.trim();
-      const left = text === '' ? null : Number(text);
-      return {
-        item: row.item,
-        include: choices[i]!.include,
-        left: left !== null && Number.isFinite(left) ? left : null,
-      };
+      const choice = choices[i]!;
+      const text = choice.left.trim();
+      const typed = text === '' ? null : Number(text);
+      const left =
+        choice.used === 'all' ? 0 : typed !== null && Number.isFinite(typed) ? typed : null;
+      return { item: row.item, include: choice.used !== 'none', left };
     }),
   );
 
@@ -59,73 +93,94 @@ export function CookedItSheet({ recipe, items, onApply, onClose }: Props) {
       await onApply(changes);
     } catch (e) {
       console.error('cooked it failed', e);
-      setError('Couldn’t update the inventory. Try again.');
+      setError('Couldn’t update your food. Try again.');
       setSaving(false);
     }
   }
 
+  const count = changes.length;
+
   return (
-    <BottomSheet title={`Cooked ${recipe.title}?`} onClose={onClose}>
+    <BottomSheet title="Cooked it? Nice." onClose={onClose} className="cooked-sheet">
       {plan.rows.length === 0 ? (
-        <p className="muted">
-          None of the items this recipe used are still in your inventory, so there’s nothing to
-          update.
+        <p className="sheet-text">
+          None of the food this recipe uses is still in your kitchen, so there’s nothing to update.
         </p>
       ) : (
         <>
-          <p className="muted">
-            Tick what you used and check how much is left. Set it to 0 if it’s all gone.
-          </p>
-          <ul className="cooked-list" aria-label="Ingredients used">
+          <p className="sheet-text">What did you use? We’ll update your food.</p>
+          <ul className="cooked-list" aria-label="Food used">
             {plan.rows.map((row, index) => {
               const choice = choices[index]!;
               const name = row.item.name;
               const hasQuantity = row.item.quantity !== undefined;
+              const options: { id: Used; label: string }[] = hasQuantity
+                ? [
+                    { id: 'all', label: 'Used all' },
+                    { id: 'some', label: 'Some' },
+                    { id: 'none', label: 'None' },
+                  ]
+                : [
+                    { id: 'all', label: 'Used all' },
+                    { id: 'none', label: 'None' },
+                  ];
               return (
                 <li key={row.item.id} className="cooked-row">
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={choice.include}
-                      onChange={(e) => update(index, { include: e.target.checked })}
-                    />
-                    <span>
-                      <strong>{name}</strong>
-                      <span className="muted">
-                        {' '}
-                        · recipe: {row.uses}
-                        {hasQuantity && <> · you have {formatQuantity(row.item)}</>}
-                      </span>
-                    </span>
-                  </label>
-                  {hasQuantity ? (
-                    <div className="cooked-left">
-                      <label>
-                        <span>Left</span>
-                        <input
-                          type="number"
-                          inputMode="decimal"
-                          min="0"
-                          step="any"
-                          aria-label={`${name} left`}
-                          value={choice.left}
-                          onChange={(e) => update(index, { left: e.target.value, include: true })}
-                        />
-                        {row.item.unit && <span className="muted">{row.item.unit}</span>}
-                      </label>
+                  <div className="cooked-top">
+                    <span className="cooked-name">{name}</span>
+                    {hasQuantity && (
+                      <span className="cooked-have">You have {formatQuantity(row.item)}</span>
+                    )}
+                  </div>
+                  <div
+                    role="group"
+                    aria-label={`How much ${name}`}
+                    className="cooked-options"
+                    style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+                  >
+                    {options.map((o) => (
                       <button
+                        key={o.id}
                         type="button"
-                        className="chip"
-                        aria-label={`Used all the ${name}`}
-                        onClick={() => update(index, { left: '0', include: true })}
+                        aria-pressed={choice.used === o.id}
+                        onClick={() => pick(index, o.id)}
                       >
-                        All used
+                        {o.label}
                       </button>
+                    ))}
+                  </div>
+                  {choice.used === 'some' && (
+                    <div className="cooked-left">
+                      <span>Left after cooking</span>
+                      <div className="cooked-stepper">
+                        <button
+                          type="button"
+                          aria-label={`Less ${name} left`}
+                          onClick={() => nudge(index, -1)}
+                        >
+                          <MinusIcon />
+                        </button>
+                        <label className="cooked-value">
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min="0"
+                            step="any"
+                            aria-label={`${name} left`}
+                            value={choice.left}
+                            onChange={(e) => update(index, { left: e.target.value })}
+                          />
+                          {row.item.unit && <span>{row.item.unit}</span>}
+                        </label>
+                        <button
+                          type="button"
+                          aria-label={`More ${name} left`}
+                          onClick={() => nudge(index, 1)}
+                        >
+                          <SmallPlusIcon />
+                        </button>
+                      </div>
                     </div>
-                  ) : (
-                    choice.include && (
-                      <p className="muted cooked-note">Will be marked as used up.</p>
-                    )
                   )}
                 </li>
               );
@@ -134,25 +189,24 @@ export function CookedItSheet({ recipe, items, onApply, onClose }: Props) {
         </>
       )}
       {plan.gone.length > 0 && (
-        <p className="muted">Already gone from your inventory: {plan.gone.join(', ')}.</p>
+        <p className="sheet-text">Already gone from your kitchen: {plan.gone.join(', ')}.</p>
       )}
       {error && (
         <p className="form-error" role="alert">
           {error}
         </p>
       )}
-      <div className="form-actions">
-        <button
-          type="button"
-          className="button"
-          disabled={saving || changes.length === 0}
+      <div className="cooked-actions">
+        <Button variant="secondary" className="cooked-skip" onClick={onClose}>
+          Skip
+        </Button>
+        <Button
+          className="cooked-update"
+          disabled={saving || count === 0}
           onClick={() => void apply()}
         >
-          Update inventory
-        </button>
-        <button type="button" className="button secondary" onClick={onClose}>
-          Cancel
-        </button>
+          {count === 0 ? 'Nothing to update' : `Update ${count} ${count === 1 ? 'item' : 'items'}`}
+        </Button>
       </div>
     </BottomSheet>
   );

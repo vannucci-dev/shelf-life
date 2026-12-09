@@ -29,6 +29,7 @@ import {
   type ExtractRemote,
   type PhotoStore,
 } from './photo/remote.ts';
+import { focusOn } from './recipes/recipeSearch.ts';
 import { RecipesScreen } from './recipes/RecipesScreen.tsx';
 import { getRecipesRemote, type RecipesRemote } from './recipes/remote.ts';
 import { primeScanFeedback } from './scanner/feedback.ts';
@@ -224,7 +225,12 @@ export function App({
         return page(
           'recipes-heading',
           'Recipes',
-          <RecipesScreen remote={recipes === undefined ? getRecipesRemote() : recipes} />,
+          <RecipesScreen
+            remote={recipes === undefined ? getRecipesRemote() : recipes}
+            online={online}
+            onAddFood={() => setAdding(true)}
+            onNotice={setNotice}
+          />,
         );
       case 'inventory':
         return page(
@@ -252,7 +258,10 @@ export function App({
               onScan={startScan}
               onAddManually={() => startAdd('add')}
               recipesHref={ROUTE_PATHS.recipes}
-              onRecipes={() => navigate('recipes')}
+              onRecipes={(ids) => {
+                focusOn(ids);
+                navigate('recipes');
+              }}
               joinHref={ROUTE_PATHS.join}
               onJoin={() => navigate('join')}
             />
