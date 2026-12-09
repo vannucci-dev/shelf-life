@@ -12,6 +12,9 @@
  * So files are removed only when the user is the household's last member:
  * the household folder and the user's own pre-household folder. When others
  * remain, the files stay, because the household's items still point to them.
+ * Photos kept elsewhere (items someone else brought into the household) are
+ * queued by the database when their items are deleted and removed by the
+ * digest function's clean-up within 15 minutes (task 23).
  */
 
 /** Buckets that hold household files under `<household id>/` (older ones under `<user id>/`). */

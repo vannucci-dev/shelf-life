@@ -160,7 +160,7 @@ Milestones:
   - Tests: `supabase/tests/database/household_invites.test.sql`, `src/sync/householdSwitch.test.ts`, `src/household/household.test.tsx`, and `e2e/backend/household.spec.ts` (invite and revoke; join with "bring my items", then leave).
   - _Req: 11.2–11.7, 11.11, 11.12_
 
-- [ ] **23. Household-aware server features**
+- [x] **23. Household-aware server features**
   - Daily digest: each member with notifications on gets the household's items at their own time, using their own expiring-soon window.
   - Recipe cache keyed by household (diet in the key); the digest recipe idea reads the household's cache.
   - `delete-account`: leave rules first, then delete the household and its files only if the user was its last member.

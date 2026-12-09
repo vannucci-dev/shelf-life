@@ -4,7 +4,7 @@
 // first (task 16, Req 10.1–10.5, 10.9, ADR-0006). Every recipe links to its source.
 // Signed-in users only, with a per-user rate limit on model calls, because
 // every call costs money. Answers are cached per inventory snapshot and
-// filter set, and a cache hit costs nothing.
+// filter set, shared by the household, and a cache hit costs nothing.
 //
 // Body: { "items": [...], "filters": { max_minutes, diet, only_have }, "refresh": false }
 // Configuration (Supabase secrets):
@@ -70,13 +70,13 @@ Deno.serve(async (req) => {
 
   const key = await cacheKey(request.input);
   if (!request.input.refresh) {
-    const { data: cached, error } = await admin
-      .from('recipe_suggestions')
-      .select('recipes, model, created_at')
-      .eq('owner_id', owner)
-      .eq('cache_key', key)
-      .maybeSingle();
+    // The cache is shared by the user's household (task 23).
+    const { data: rows, error } = await admin.rpc('read_recipe_suggestions', {
+      p_owner: owner,
+      p_cache_key: key,
+    });
     if (error) console.error('recipe cache read failed', error);
+    const cached = (rows as { recipes: unknown; model: string; created_at: string }[] | null)?.[0];
     if (cached && Date.now() - Date.parse(cached.created_at) < CACHE_MAX_AGE_MS) {
       return json({
         recipes: cached.recipes as Recipe[],

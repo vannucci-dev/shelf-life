@@ -7,6 +7,7 @@ const KEYS: VapidKeys = { publicKey: 'BPUB', privateKey: 'priv', subject: 'https
 const DUE: DueDigest[] = [
   {
     owner_id: 'u1',
+    household_id: 'h1',
     digest_date: '2026-12-07',
     items: [{ id: 'milk', name: 'Milk', expires: '2026-12-07' }],
     item_count: 1,
@@ -17,6 +18,7 @@ const DUE: DueDigest[] = [
   },
   {
     owner_id: 'u2',
+    household_id: 'h2',
     digest_date: '2026-12-07',
     items: [{ name: 'Eggs', expires: '2026-12-09' }],
     item_count: 1,
@@ -33,6 +35,9 @@ function deps(overrides: Partial<DigestDeps> = {}): DigestDeps {
     }),
     cachedSuggestions: vi.fn(async () => new Map()),
     deleteSubscriptions: vi.fn(async () => {}),
+    orphanedPhotos: vi.fn(async () => []),
+    removePhotos: vi.fn(async () => {}),
+    forgetPhotos: vi.fn(async () => {}),
     send: vi.fn(async (_k, s) =>
       s.endpoint.endsWith('/a') ? 'sent' : s.endpoint.endsWith('/b') ? 'gone' : 'sent',
     ),
@@ -68,7 +73,14 @@ describe('digest function', () => {
     const d = deps();
     const res = await handleDigest(request('right'), d);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ users: 2, sent: 2, gone: 1, failed: 0, recipes: 0 });
+    expect(await res.json()).toEqual({
+      users: 2,
+      sent: 2,
+      gone: 1,
+      failed: 0,
+      recipes: 0,
+      photos: 0,
+    });
     expect(d.send).toHaveBeenCalledTimes(3);
     expect(d.send).toHaveBeenCalledWith(
       KEYS,
@@ -78,13 +90,13 @@ describe('digest function', () => {
     expect(d.deleteSubscriptions).toHaveBeenCalledWith(['b']);
   });
 
-  it('adds a cached recipe that uses the items, and only for that user (Req 10.8)', async () => {
+  it('adds a cached recipe that uses the items, and only for that household (Req 10.8)', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const cachedSuggestions = vi.fn(
       async () =>
         new Map([
           [
-            'u1',
+            'h1',
             [
               {
                 created_at: '2026-12-07T10:00:00Z',
@@ -104,7 +116,7 @@ describe('digest function', () => {
     const d = deps({ cachedSuggestions });
     const res = await handleDigest(request('right'), d);
     expect((await res.json()).recipes).toBe(1);
-    expect(cachedSuggestions).toHaveBeenCalledWith(['u1', 'u2']);
+    expect(cachedSuggestions).toHaveBeenCalledWith(['h1', 'h2']);
     expect(d.send).toHaveBeenCalledWith(
       KEYS,
       DUE[0].subscriptions![0],
@@ -115,6 +127,70 @@ describe('digest function', () => {
       DUE[1].subscriptions![0],
       expect.objectContaining({ body: 'Soon: Eggs' }),
     );
+  });
+
+  it("gives each member of a household the household's recipe idea (task 23)", async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const members: DueDigest[] = [
+      { ...DUE[0], owner_id: 'ana', household_id: 'home' },
+      {
+        ...DUE[0],
+        owner_id: 'ben',
+        household_id: 'home',
+        subscriptions: [{ id: 'c', endpoint: 'https://push.test/c', p256dh: 'k', auth: 's' }],
+      },
+    ];
+    const cachedSuggestions = vi.fn(
+      async () =>
+        new Map([
+          [
+            'home',
+            [
+              {
+                created_at: '2026-12-07T10:00:00Z',
+                recipes: [
+                  {
+                    title: 'Rice pudding',
+                    source_name: 'RecipeTin Eats',
+                    source_url: 'https://www.recipetineats.com/rice-pudding/',
+                    uses_items: ['milk'],
+                  },
+                ],
+              },
+            ],
+          ],
+        ]),
+    );
+    const d = deps({ dueDigests: vi.fn(async () => members), cachedSuggestions });
+    const res = await handleDigest(request('right'), d);
+    expect((await res.json()).recipes).toBe(2);
+    expect(cachedSuggestions).toHaveBeenCalledWith(['home']);
+  });
+
+  it('removes photos of deleted items and then forgets them (task 23)', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const paths = ['h1/a-thumb.jpg', 'h1/a.jpg'];
+    const d = deps({ orphanedPhotos: vi.fn(async () => paths) });
+    const res = await handleDigest(request('right'), d);
+    expect((await res.json()).photos).toBe(2);
+    expect(d.orphanedPhotos).toHaveBeenCalledWith('right');
+    expect(d.removePhotos).toHaveBeenCalledWith(paths);
+    expect(d.forgetPhotos).toHaveBeenCalledWith('right', paths);
+  });
+
+  it('keeps photos queued when storage refuses, and still sends the digest', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const d = deps({
+      orphanedPhotos: vi.fn(async () => ['h1/a-thumb.jpg']),
+      removePhotos: vi.fn(async () => Promise.reject(new Error('storage down'))),
+    });
+    const res = await handleDigest(request('right'), d);
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.sent).toBe(2);
+    expect(body.photos).toBe(0);
+    expect(d.forgetPhotos).not.toHaveBeenCalled();
   });
 
   it('still sends the digest when the recipe cache cannot be read', async () => {
@@ -130,7 +206,14 @@ describe('digest function', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const d = deps({ dueDigests: vi.fn(async () => []) });
     const res = await handleDigest(request('right'), d);
-    expect(await res.json()).toEqual({ users: 0, sent: 0, gone: 0, failed: 0, recipes: 0 });
+    expect(await res.json()).toEqual({
+      users: 0,
+      sent: 0,
+      gone: 0,
+      failed: 0,
+      recipes: 0,
+      photos: 0,
+    });
     expect(d.send).not.toHaveBeenCalled();
     expect(d.deleteSubscriptions).not.toHaveBeenCalled();
   });

@@ -218,4 +218,31 @@ describe('per-field merge between household members', () => {
     expect((await ben.repo.settings.get()).expiring_soon_days).toBe(1);
     expect(server.row('settings', ANN)?.expiring_soon_days).toBe(5);
   });
+
+  it('shares barcode corrections with the whole household (task 23, Req 11.8)', async () => {
+    const { ann, ben } = household();
+    await ben.repo.overrides.save({
+      barcode: '5000111122223',
+      name: 'Oat milk',
+      category: 'Dairy',
+    });
+    await ben.sync();
+    await ann.sync();
+    expect((await ann.repo.overrides.get('5000111122223'))?.name).toBe('Oat milk');
+
+    // Ann fixes the category; Ben's phone picks it up and keeps his name.
+    ann.at(5);
+    await ann.repo.overrides.save({
+      barcode: '5000111122223',
+      name: 'Oat milk',
+      category: 'Drinks',
+    });
+    await ann.sync();
+    await ben.sync();
+    const seen = await ben.repo.overrides.get('5000111122223');
+    expect({ name: seen?.name, category: seen?.category }).toEqual({
+      name: 'Oat milk',
+      category: 'Drinks',
+    });
+  });
 });
