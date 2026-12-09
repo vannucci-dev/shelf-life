@@ -1,11 +1,11 @@
 import type { SyncedTable } from '../db';
-import type { SyncedRecord } from '../domain';
+import { FORMER_MEMBER, type SyncedRecord } from '../domain';
 
 /**
  * Mapping between local records and server rows (task 9).
  *
  * Locally every row belongs to the device owner (`'local'`), and settings use
- * that id as their key. On the server both are the signed-in user's id. Optional
+ * that id as their key. Who really added an item is kept in `created_by`. On the server both are the signed-in user's id. Optional
  * fields are absent locally and `null` on the server, and the server returns
  * timestamps as `+00:00` with microseconds, which are normalised to the
  * device's `…Z` form so that string comparisons for last-write-wins hold.
@@ -14,7 +14,7 @@ import type { SyncedRecord } from '../domain';
 /** A row as stored in Postgres. `synced_at` is stamped by the server on every write. */
 export type ServerRow = Record<string, unknown> & {
   id: string;
-  owner_id: string;
+  owner_id: string | null;
   updated_at: string;
   synced_at: string;
 };
@@ -134,6 +134,11 @@ export function fromServerRow(
   }
   record.owner_id = localOwnerId;
   if (table === 'settings') record.id = localOwnerId;
+  // Who added an item (Req 11.13). The server's owner_id is null once that
+  // person deleted their account.
+  if (table === 'items') {
+    record.created_by = typeof row.owner_id === 'string' ? row.owner_id : FORMER_MEMBER;
+  }
   return record as unknown as SyncedRecord;
 }
 

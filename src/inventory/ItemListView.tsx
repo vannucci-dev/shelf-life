@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { FinishReason } from '../db';
 import { LOCATIONS, toLocalIsoDate, type Item, type Location } from '../domain';
+import { useAddedBy } from '../household/members';
 import { ItemForm, type ItemFormValues } from './ItemForm';
 import { ItemRow } from './ItemRow';
 import { LOCATION_LABELS } from './locations';
@@ -55,6 +56,7 @@ export function ItemListView({
   groups,
 }: Props) {
   const repo = useRepository();
+  const addedBy = useAddedBy();
   const [panel, setPanel] = useState<Panel>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const today = toLocalIsoDate();
@@ -123,17 +125,22 @@ export function ItemListView({
     if (next === 0) setPanel({ kind: 'used-up', item: updated });
   }
 
-  const renderRow = (item: Item) => (
-    <ItemRow
-      key={item.id}
-      item={item}
-      today={today}
-      soonDays={soonDays}
-      showLocation={showLocation}
-      onOpen={(i) => setPanel({ kind: 'edit', item: i })}
-      onStep={(i, d) => void step(i, d)}
-    />
-  );
+  const renderRow = (item: Item) => {
+    // Rows name other people only; your own items stay uncluttered.
+    const by = addedBy(item);
+    return (
+      <ItemRow
+        key={item.id}
+        item={item}
+        today={today}
+        soonDays={soonDays}
+        showLocation={showLocation}
+        addedBy={by && !by.mine ? by.text : null}
+        onOpen={(i) => setPanel({ kind: 'edit', item: i })}
+        onStep={(i, d) => void step(i, d)}
+      />
+    );
+  };
 
   return (
     <>
@@ -185,6 +192,9 @@ export function ItemListView({
 
       {panel?.kind === 'edit' && (
         <Sheet title={`Edit ${panel.item.name}`} onClose={close}>
+          {addedBy(panel.item) && (
+            <p className="muted item-added-by-line">{addedBy(panel.item)!.text}</p>
+          )}
           <ItemForm
             item={panel.item}
             defaultLocation={panel.item.location}

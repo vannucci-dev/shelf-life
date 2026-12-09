@@ -60,6 +60,8 @@ export interface HouseholdRemote {
   leave(): Promise<void>;
   removeMember(userId: string): Promise<void>;
   rename(name: string): Promise<void>;
+  /** Sets the name other members see (Req 11.14); blank goes back to the sign-in name. Returns the name now shown. */
+  setDisplayName(name: string): Promise<string>;
 }
 
 export class HouseholdError extends Error {
@@ -100,6 +102,7 @@ export function createSupabaseHouseholdRemote(client: SupabaseClient): Household
     leave: () => call<void>('leave_household').then(() => undefined),
     removeMember: (userId) => call<void>('remove_member', { p_user: userId }),
     rename: (name) => call<void>('rename_household', { p_name: name }),
+    setDisplayName: (name) => call<string>('set_display_name', { p_name: name }),
   };
 }
 

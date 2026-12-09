@@ -307,6 +307,11 @@ export async function fakeBackend(
           removedFrom: null,
         };
         return backend.household.id;
+      case 'set_display_name': {
+        const shown = String(args.p_name ?? '').trim() || 'cook';
+        h.members = h.members.map((m) => (m.user_id === USER.id ? { ...m, name: shown } : m));
+        return shown;
+      }
       default:
         return null;
     }

@@ -12,6 +12,9 @@ export type ExpiryKind = (typeof EXPIRY_KINDS)[number];
 export type ItemSource = 'manual' | 'photo' | 'barcode';
 export type ItemStatus = 'active' | 'consumed' | 'discarded';
 
+/** `Item.created_by` for an item whose adder deleted their account (the server's `owner_id` is null). */
+export const FORMER_MEMBER = '';
+
 /** Fields every synced record carries (design §3, ADR-0002). */
 export interface SyncedRecord {
   id: string; // UUID, generated on device
@@ -27,6 +30,14 @@ export interface SyncedRecord {
 }
 
 export interface Item extends SyncedRecord {
+  /**
+   * Who added the item: the server's `owner_id`, kept when the item is pulled
+   * (Req 11.13). Absent on an item this device created and hasn't pulled back
+   * yet, which means the person using the device. `FORMER_MEMBER` when the
+   * person who added it has since deleted their account. Never pushed: the
+   * server keeps `owner_id` fixed.
+   */
+  created_by?: string;
   name: string;
   product_id?: string;
   category?: string; // matches ShelfLifeRule.category, e.g. "dairy_milk"

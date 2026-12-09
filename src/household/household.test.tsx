@@ -199,7 +199,10 @@ describe('Joining from an invite link', () => {
   it('asks a signed-out visitor to sign in first', async () => {
     open('/join/K7MPQ2', fakeHousehold(), false);
     expect(await screen.findByText(/Sign in first/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeInTheDocument();
+    // The sign-in form appears once the auth check settles, which can lag the text.
+    expect(
+      await screen.findByRole('button', { name: 'Email me a sign-in link' }),
+    ).toBeInTheDocument();
   });
 
   it('shows who is in the household and joins, bringing the items by default', async () => {

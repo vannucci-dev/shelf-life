@@ -131,10 +131,10 @@ export class FakeSyncServer {
   /** Writes a row directly, as if another device had pushed it. */
   seed(
     table: SyncedTable,
-    row: Record<string, unknown> & { id: string; owner_id: string; updated_at: string },
+    row: Record<string, unknown> & { id: string; owner_id: string | null; updated_at: string },
   ) {
     const stored = insertRow({
-      household_id: this.householdOf(row.owner_id),
+      household_id: row.owner_id ? this.householdOf(row.owner_id) : undefined,
       ...row,
     } as unknown as ServerRow);
     const written = { ...stored, synced_at: this.stamp() };

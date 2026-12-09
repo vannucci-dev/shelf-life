@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLocalRepository } from '../db';
-import { effectiveExpiry, SHELF_LIFE_RULES, type Item } from '../domain';
+import { effectiveExpiry, FORMER_MEMBER, SHELF_LIFE_RULES, type Item } from '../domain';
 import { FakeSyncServer } from '../test/syncServer';
 import { createSyncEngine } from './engine';
 
@@ -244,5 +244,60 @@ describe('per-field merge between household members', () => {
       name: 'Oat milk',
       category: 'Drinks',
     });
+  });
+
+  it('keeps who added each item, even after another member edits it (Req 11.13)', async () => {
+    const { server, ann, ben } = household();
+    const milk = await ann.repo.items.create({ name: 'Milk', location: 'fridge' });
+    expect(milk.created_by).toBeUndefined(); // not synced yet: added on this phone
+    await ann.sync();
+    await ben.sync();
+    expect((await ben.repo.items.get(milk.id))?.created_by).toBe(ANN);
+
+    ben.at(5);
+    await ben.repo.items.update(milk.id, { quantity: 2 });
+    await ben.sync();
+    await ann.sync();
+    expect((await ann.repo.items.get(milk.id))?.created_by).toBe(ANN);
+    expect((await ben.repo.items.get(milk.id))?.created_by).toBe(ANN);
+    // created_by is never sent: the server keeps owner_id fixed.
+    expect(Object.keys(server.row('items', milk.id)!)).not.toContain('created_by');
+  });
+
+  it('marks items whose adder deleted their account', async () => {
+    const { server, ann } = household();
+    server.seed('items', {
+      id: 'aaaaaaaa-0000-4000-8000-000000000001',
+      owner_id: null,
+      household_id: server.householdOf(ANN),
+      name: 'Rice',
+      location: 'pantry',
+      expiry_kind: 'none',
+      source: 'manual',
+      status: 'active',
+      created_at: '2026-12-01T08:00:00.000Z',
+      updated_at: '2026-12-01T08:00:00.000Z',
+    });
+    await ann.sync();
+    expect((await ann.repo.items.get('aaaaaaaa-0000-4000-8000-000000000001'))?.created_by).toBe(
+      FORMER_MEMBER,
+    );
+  });
+
+  it('pulls every item once more on a device synced before created_by was kept', async () => {
+    const { ann, ben } = household();
+    const milk = await ann.repo.items.create({ name: 'Milk', location: 'fridge' });
+    await ann.sync();
+    await ben.sync();
+    // Ben's phone as the old version left it: no created_by, and a pull cursor
+    // well past the row, so a normal pull wouldn't fetch it again.
+    const old = await ben.repo.items.get(milk.id);
+    await ben.repo.clearAll();
+    await ben.repo.sync.applyRemote('items', [{ ...old!, created_by: undefined } as never]);
+    await ben.repo.sync.setState('cursor:items', '2026-12-31T00:00:00.000000+00:00');
+    expect((await ben.repo.items.get(milk.id))?.created_by).toBeUndefined();
+
+    await ben.sync();
+    expect((await ben.repo.items.get(milk.id))?.created_by).toBe(ANN);
   });
 });
