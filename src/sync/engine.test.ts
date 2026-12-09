@@ -305,7 +305,7 @@ describe('sync engine', () => {
     });
 
     await laptop.sync();
-    expect(await laptop.repo.recipes.list()).toEqual([pie]);
+    expect(await laptop.repo.recipes.list()).toEqual([{ ...pie, created_by: USER }]);
 
     laptop.time.advance(1000);
     await laptop.repo.recipes.remove(pie.id);

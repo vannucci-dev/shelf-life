@@ -20,7 +20,9 @@ test('a suggested recipe links to its source, and "Cooked it" updates the invent
   const backend = await fakeBackend(page, {
     functions: {
       recipes: (call) => {
-        const { items } = call.body as { items: CompactItem[] };
+        const { items, cache_only } = call.body as { items: CompactItem[]; cache_only?: boolean };
+        // Opening Recipes only asks the cache: a miss here, so the user presses Search.
+        if (cache_only) return { json: { recipes: null, cached: false } };
         const id = (name: string) => items.find((i) => i.name === name)?.id ?? null;
         return {
           json: {
@@ -83,18 +85,25 @@ test('a suggested recipe links to its source, and "Cooked it" updates the invent
   await addItem(page, 'Spinach');
 
   await page.getByRole('link', { name: 'Recipes' }).click();
+  const list = page.getByRole('group', { name: 'Search with these' });
+  await expect(list.getByRole('checkbox', { name: /Chickpeas/ })).toBeChecked();
+  await expect(list.getByRole('checkbox', { name: /Spinach/ })).toBeChecked();
+  expect(backend.calls.map((c) => (c.body as { cache_only?: boolean }).cache_only)).toEqual([true]);
+  await page.getByRole('button', { name: 'Search recipes' }).click();
+
   const card = page.getByRole('listitem', { name: 'Chickpea and spinach stew' });
   await expect(card).toBeVisible();
-  await expect(card).toContainText('25 min · Serves 2');
+  await expect(card).toContainText('25 min · serves 2');
   await expect(card).toContainText('You have 3 of 4');
-  await expect(card).toContainText('Missing: lemon');
-  await expect(card.getByRole('link', { name: /Method on Example Kitchen/ })).toHaveAttribute(
+  await expect(card.getByRole('link', { name: 'Open on Example Kitchen' })).toHaveAttribute(
     'href',
     'https://example.com/recipes/chickpea-spinach-stew',
   );
+  await card.getByRole('button', { name: 'Ingredients (4)' }).click();
+  await expect(card.getByRole('list', { name: 'Missing' })).toContainText('Lemon 1');
 
   // The inventory went to the function in its compact form.
-  const sent = (backend.calls[0]!.body as { items: CompactItem[] }).items;
+  const sent = (backend.calls[1]!.body as { items: CompactItem[] }).items;
   expect(sent.map((i) => [i.name, i.quantity]).sort()).toEqual([
     ['Chickpeas', 2],
     ['Spinach', null],
@@ -104,12 +113,14 @@ test('a suggested recipe links to its source, and "Cooked it" updates the invent
   await expect(page.getByRole('tab', { name: 'Saved (1)' })).toBeVisible();
 
   await card.getByRole('button', { name: 'Cooked Chickpea and spinach stew' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Cooked Chickpea and spinach stew?' });
-  await expect(sheet.getByLabel('Chickpeas left')).toHaveValue('1');
-  await sheet.getByRole('checkbox', { name: /Spinach/ }).check();
-  await expect(sheet.getByText('Will be marked as used up.')).toBeVisible();
-  await sheet.getByRole('button', { name: 'Update inventory' }).click();
-  await expect(page.getByText('Inventory updated: 1 used up, 1 reduced.')).toBeVisible();
+  const sheet = page.getByRole('dialog', { name: 'Cooked it? Nice.' });
+  await expect(sheet.getByRole('spinbutton', { name: 'Chickpeas left' })).toHaveValue('1');
+  await sheet
+    .getByRole('group', { name: 'How much Spinach' })
+    .getByRole('button', { name: 'Used all' })
+    .click();
+  await sheet.getByRole('button', { name: 'Update 2 items' }).click();
+  await expect(page.getByText('2 items updated')).toBeVisible();
 
   await page.getByRole('link', { name: 'Inventory' }).click();
   await expect(page.locator('.inventory-row', { hasText: 'Chickpeas' })).toContainText('1');

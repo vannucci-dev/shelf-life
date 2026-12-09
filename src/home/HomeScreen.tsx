@@ -30,7 +30,8 @@ interface Props {
   /** Opens the item form for typing an item in. */
   onAddManually: () => void;
   recipesHref: string;
-  onRecipes: () => void;
+  /** Opens Recipes with the hero card's items ticked and listed first. */
+  onRecipes: (itemIds: string[]) => void;
   joinHref: string;
   onJoin: () => void;
 }
@@ -186,7 +187,11 @@ export function HomeScreen({
             })}
           </ul>
           {online ? (
-            <a href={recipesHref} className="hero-button" onClick={inApp(onRecipes)}>
+            <a
+              href={recipesHref}
+              className="hero-button"
+              onClick={inApp(() => onRecipes(due.map((i) => i.id)))}
+            >
               {due.length === 1 ? 'Find recipes for this' : `Find recipes for these ${due.length}`}
             </a>
           ) : (

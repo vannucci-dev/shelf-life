@@ -6,7 +6,10 @@
 // every call costs money. Answers are cached per inventory snapshot and
 // filter set, shared by the household, and a cache hit costs nothing.
 //
-// Body: { "items": [...], "filters": { max_minutes, diet, only_have }, "refresh": false }
+// Body: { "items": [...], "filters": { max_minutes, diet, only_have }, "refresh": false,
+//         "cache_only": false }
+// With "cache_only": true it only reads the cache and answers { recipes: null } on a miss,
+// so opening Recipes never costs anything (task 29, design §4.3 step 1).
 // Configuration (Supabase secrets):
 //   ANTHROPIC_API_KEY           required
 //   RECIPES_MODEL               optional, defaults to DEFAULT_MODEL in claude.ts
@@ -19,6 +22,9 @@ import { cacheKey, parseRequest, suggestRecipes, type Recipe } from './recipes.t
 
 /** Cached answers older than this are not reused: links rot and the kitchen moves on. */
 const CACHE_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+
+// Supabase's edge runtime global (Background Tasks).
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void };
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -86,6 +92,7 @@ Deno.serve(async (req) => {
       });
     }
   }
+  if (request.cacheOnly) return json({ recipes: null, cached: false });
 
   if (!callModel) {
     console.error('ANTHROPIC_API_KEY is not set');
@@ -109,24 +116,35 @@ Deno.serve(async (req) => {
     });
   }
 
-  const result = await suggestRecipes(callModel, request.input);
+  // The search and the cache write run as a background task, so they finish
+  // even if the phone closes the app or drops the connection mid-search: the
+  // next visit then gets a cache hit (Req 10.11).
+  const work = (async () => {
+    const result = await suggestRecipes(callModel, request.input);
+    if (result.status !== 'ok') return { result, generatedAt: null };
+    const generatedAt = new Date().toISOString();
+    const { error } = await admin.rpc('save_recipe_suggestions', {
+      p_owner: owner,
+      p_cache_key: key,
+      p_recipes: result.recipes,
+      p_model: result.model,
+    });
+    if (error) console.error('recipe cache write failed', error);
+    return { result, generatedAt };
+  })();
+  if (typeof EdgeRuntime !== 'undefined') {
+    EdgeRuntime.waitUntil(work.catch((e) => console.error('recipe search failed', e)));
+  }
+
+  const { result, generatedAt } = await work;
   switch (result.status) {
-    case 'ok': {
-      const generatedAt = new Date().toISOString();
-      const { error } = await admin.rpc('save_recipe_suggestions', {
-        p_owner: owner,
-        p_cache_key: key,
-        p_recipes: result.recipes,
-        p_model: result.model,
-      });
-      if (error) console.error('recipe cache write failed', error);
+    case 'ok':
       return json({
         recipes: result.recipes,
         model: result.model,
         cached: false,
         generated_at: generatedAt,
       });
-    }
     case 'unusable':
       return json({ error: 'Could not find recipes' }, 422);
     case 'timeout':

@@ -5,6 +5,8 @@ export interface Segment {
   label: string;
   /** Drawn above the label, as in the Inventory location control. */
   icon?: ReactNode;
+  /** Greyed out and skipped, e.g. Saved with nothing saved. */
+  disabled?: boolean;
 }
 
 interface Props {
@@ -41,7 +43,7 @@ export function SegmentedControl({ segments, selected, onSelect, label, idPrefix
             : e.key === 'End'
               ? last
               : null;
-    if (next === null) return;
+    if (next === null || segments[next]!.disabled) return;
     e.preventDefault();
     onSelect(segments[next]!.id);
     refs.current[next]?.focus();
@@ -69,6 +71,7 @@ export function SegmentedControl({ segments, selected, onSelect, label, idPrefix
             aria-selected={isSelected}
             aria-controls={`${idPrefix}panel-${s.id}`}
             tabIndex={isSelected ? 0 : -1}
+            disabled={s.disabled}
             onClick={() => onSelect(s.id)}
             onKeyDown={(e) => onKeyDown(e, i)}
           >

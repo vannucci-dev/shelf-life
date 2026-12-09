@@ -3,7 +3,7 @@ import { USER, type FakeBackend } from '../backend/fakeBackend';
 /** The canvas boards are drawn on Tuesday 8 December 2026. */
 export const BOARD_DATE = new Date('2026-12-08T10:30:00');
 
-const ALEX = '7a2d9c41-5b6e-4f3a-9c8d-1e2f3a4b5c6d';
+export const ALEX = '7a2d9c41-5b6e-4f3a-9c8d-1e2f3a4b5c6d';
 
 interface Sample {
   name: string;

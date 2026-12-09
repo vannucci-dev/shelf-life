@@ -100,6 +100,11 @@ export interface UserProductOverride extends SyncedRecord {
 
 /** A favourite recipe (design §3, Req 10.7). Synced, so it carries the record fields. */
 export interface SavedRecipe extends SyncedRecord {
+  /**
+   * Who saved it, from the server's `owner_id`, like `Item.created_by`.
+   * Absent until pulled (also on recipes pulled before it was kept), which shows no name.
+   */
+  created_by?: string;
   title: string;
   ingredients: { name: string; quantity?: string }[];
   steps: string[];

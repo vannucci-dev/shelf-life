@@ -264,6 +264,21 @@ describe('per-field merge between household members', () => {
     expect(Object.keys(server.row('items', milk.id)!)).not.toContain('created_by');
   });
 
+  it('keeps who saved each recipe, for "saved by" on the Saved tab', async () => {
+    const { ann, ben } = household();
+    const pie = await ann.repo.recipes.save({
+      title: 'Pie',
+      ingredients: [],
+      steps: [],
+      tags: [],
+      source: 'url',
+      source_url: 'https://example.com/pie',
+    });
+    await ann.sync();
+    await ben.sync();
+    expect((await ben.repo.recipes.list()).find((r) => r.id === pie.id)?.created_by).toBe(ANN);
+  });
+
   it('marks items whose adder deleted their account', async () => {
     const { server, ann } = household();
     server.seed('items', {

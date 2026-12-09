@@ -134,9 +134,9 @@ export function fromServerRow(
   }
   record.owner_id = localOwnerId;
   if (table === 'settings') record.id = localOwnerId;
-  // Who added an item (Req 11.13). The server's owner_id is null once that
-  // person deleted their account.
-  if (table === 'items') {
+  // Who added an item (Req 11.13) or saved a recipe. The server's owner_id is
+  // null once that person deleted their account.
+  if (table === 'items' || table === 'recipes') {
     record.created_by = typeof row.owner_id === 'string' ? row.owner_id : FORMER_MEMBER;
   }
   return record as unknown as SyncedRecord;
