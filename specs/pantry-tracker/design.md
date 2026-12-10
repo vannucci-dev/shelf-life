@@ -246,8 +246,8 @@ Type: **Plus Jakarta Sans** (400 to 800), self-hosted as woff2 in the precache s
 | Inventory | Inventory, InventoryEmpty, ItemDetail, ItemUsedUp | `/inventory` |
 | Adding food | AddItem (sheet), Scanner, CameraDenied, ReviewBatch, ReviewBatchLoading, ReviewNotFound, ReviewOffline, DuplicateCheck, DiscardConfirm, ManualAdd, PhotoReview, PhotoEstimated, PhotoFailed | `/scan`, `/scan/review`, `/photo`, `/add` |
 | Recipes | Recipes, RecipesStale, RecipesLoading, RecipesEmpty, RecipesOffline, RecipesSaved, CookedIt | `/recipes` |
-| Settings and household | Settings, Household, Invite, DisplayName, Account, DeleteAccount, NotificationsBlocked, NotificationsIphone | `/settings` |
-| Sign-in and join | SignIn, SignInCode, JoinCode, JoinConfirm, JoinBringItems, JoinCodeError | `/sign-in`, `/join/<code>` |
+| Settings and household | Settings, Household, Invite, DisplayName, Account, DeleteAccount, NotificationsBlocked, NotificationsIphone | `/settings`, `/settings/household`, `/settings/account`, `/settings/notifications` |
+| Sign-in and join | SignIn, SignInCode, DisplayName, JoinCode, JoinConfirm, JoinBringItems, JoinCodeError | `/sign-in?next=<path>`, `/join`, `/join/<code>` |
 
 The Search and Use soon tabs go away: search moves into Inventory (§6) and Use soon becomes Home.
 

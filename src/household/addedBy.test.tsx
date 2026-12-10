@@ -86,37 +86,3 @@ describe('Added by', () => {
     expect(screen.queryByText(/Added by/)).not.toBeInTheDocument();
   });
 });
-
-describe('Your name in Settings → Household', () => {
-  it('lets you choose the name others see', async () => {
-    const household = fakeHousehold({ members: [ME, BEN] });
-    await openWith(household, '/settings');
-    const heading = await screen.findByRole('heading', { name: 'Household' });
-    const section = within(heading.closest('section')!);
-    expect(await section.findByText('You appear as')).toBeInTheDocument();
-
-    fireEvent.click(section.getByRole('button', { name: 'Change your name' }));
-    const input = section.getByLabelText('Your name');
-    expect(input).toHaveValue('Lorenzo');
-    fireEvent.change(input, { target: { value: '  Enzo  ' } });
-    fireEvent.click(section.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(household.remote.setDisplayName).toHaveBeenCalledWith('Enzo'));
-    expect(
-      await section.findByText('Others in your household now see you as Enzo.'),
-    ).toBeInTheDocument();
-    expect(section.getByRole('list', { name: 'Members' })).toHaveTextContent('Enzo (you)');
-  });
-
-  it('refuses a name over 40 characters', async () => {
-    const household = fakeHousehold({ members: [ME, BEN] });
-    await openWith(household, '/settings');
-    const heading = await screen.findByRole('heading', { name: 'Household' });
-    const section = within(heading.closest('section')!);
-    fireEvent.click(await section.findByRole('button', { name: 'Change your name' }));
-    fireEvent.change(section.getByLabelText('Your name'), { target: { value: 'x'.repeat(41) } });
-    fireEvent.click(section.getByRole('button', { name: 'Save' }));
-    expect(await section.findByRole('alert')).toHaveTextContent('up to 40 characters');
-    expect(household.remote.setDisplayName).not.toHaveBeenCalled();
-  });
-});

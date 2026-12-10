@@ -1,64 +1,44 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import type { Settings } from '../domain';
+import { useState } from 'react';
 import { toLocalIsoDate } from '../domain';
 import { downloadFile, exportFileName, itemsToCsv, toJsonExport } from '../export/exportData';
-import { HouseholdSection } from '../household/HouseholdSection';
+import { InviteSheet } from '../household/InviteSheet';
+import { memberLine, useHousehold } from '../household/useHousehold';
 import { useRepository } from '../inventory/repositoryContext';
-import { AccountSection } from './AccountSection';
-import { NotificationsSection } from './NotificationsSection';
+import { BottomSheet, Button, CheckIcon, Skeleton } from '../ui';
 import { DIETARY_OPTIONS, MAX_SOON_DAYS } from './options';
+import { dietValue, reminderValue, soonValue } from './values';
+import { AddRow, Group, ListRow, PersonRow, SwitchRow } from './parts';
+import { useSettings } from './useSettings';
 
-function parseDays(text: string): number | null {
-  if (!/^\d+$/.test(text.trim())) return null;
-  const days = Number(text);
-  return days <= MAX_SOON_DAYS ? days : null;
+type Sheet = 'soon' | 'diet' | 'export' | 'invite' | null;
+
+interface Props {
+  onHousehold(): void;
+  onAccount(): void;
+  onNotifications(): void;
+  onSignIn(): void;
+  onJoin(): void;
 }
 
+const SOON_CHOICES = [0, 1, 2, 3, 5, 7, 14];
+
 /**
- * App settings and data export (task 7): the expiring-soon window (Req 3.1),
- * dietary preferences for recipes, keeping original photos (Req 8.2),
- * CSV / JSON export generated on the device (Req 7.4), the account (task 8) and
- * daily reminders (task 14, Req 5.2) and the household (task 22, Req 11.11).
- * Every change saves straight away; there is no Save button.
+ * Settings as a grouped list (Settings board, task 30): the household on top,
+ * then what is just for you (Req 11.8: reminders, the use-soon window, diet,
+ * keeping photos), then the account and export. Rows open a page or a sheet;
+ * every change saves straight away.
  */
-export function SettingsScreen() {
+export function SettingsScreen({
+  onHousehold,
+  onAccount,
+  onNotifications,
+  onSignIn,
+  onJoin,
+}: Props) {
   const repo = useRepository();
-  const [settings, setSettings] = useState<Settings | null>(null);
-  const [daysText, setDaysText] = useState('');
-  const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
-  const statusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const ids = { days: useId(), daysHelp: useId(), photosHelp: useId() };
-
-  useEffect(() => {
-    let cancelled = false;
-    void repo.settings.get().then((s) => {
-      if (cancelled) return;
-      setSettings(s);
-      setDaysText(String(s.expiring_soon_days));
-    });
-    return () => {
-      cancelled = true;
-      clearTimeout(statusTimer.current);
-    };
-  }, [repo]);
-
-  function announce(message: string) {
-    setStatus(message);
-    clearTimeout(statusTimer.current);
-    statusTimer.current = setTimeout(() => setStatus(''), 2500);
-  }
-
-  async function save(patch: Partial<Settings>) {
-    setSettings((s) => (s ? { ...s, ...patch } : s));
-    setError('');
-    try {
-      setSettings(await repo.settings.update(patch));
-      announce('Saved');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save the setting');
-    }
-  }
+  const { settings, save, status, announce, error, setError } = useSettings();
+  const { auth, remote, household, error: householdError, reload } = useHousehold();
+  const [sheet, setSheet] = useState<Sheet>(null);
 
   async function exportAs(format: 'csv' | 'json') {
     setError('');
@@ -76,122 +56,204 @@ export function SettingsScreen() {
           name,
           'application/json',
         );
+      setSheet(null);
       announce(`Exported ${items.length} ${items.length === 1 ? 'item' : 'items'} to ${name}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Export failed');
     }
   }
 
-  if (!settings) return <p className="muted">Loading…</p>;
+  if (!settings) return <Skeleton rows={4} />;
 
-  const daysInvalid = parseDays(daysText) === null;
+  const signedIn = auth.status === 'signed_in';
+  const me = household?.members.find((m) => m.is_me);
+  const owner = household?.role === 'owner';
+  const alone = household?.members.length === 1;
+
+  let householdGroup = null;
+  if (auth.status === 'signed_out') {
+    householdGroup = (
+      <Group title="Household">
+        <div className="group-note">
+          <p>
+            Sign in to share your kitchen with the people you live with, and to keep it on all your
+            devices.
+          </p>
+          <Button block onClick={onSignIn}>
+            Sign in
+          </Button>
+        </div>
+      </Group>
+    );
+  } else if (signedIn && remote) {
+    householdGroup = household ? (
+      <Group title={`Household · ${household.name}`} label="Household">
+        <button
+          type="button"
+          className="group-press"
+          aria-label={`${household.name}: ${household.members.map((m) => m.name).join(', ')}. Manage household`}
+          onClick={onHousehold}
+        >
+          {household.members.map((m) => (
+            <PersonRow key={m.user_id} name={m.name} line={memberLine(m)} />
+          ))}
+        </button>
+        {owner && <AddRow label="Invite someone" onPress={() => setSheet('invite')} />}
+        {alone && <AddRow label="Join a household" onPress={onJoin} />}
+      </Group>
+    ) : (
+      <Group title="Household">
+        {householdError ? (
+          <div className="group-note">
+            <p className="form-error" role="alert">
+              {householdError}
+            </p>
+            <Button variant="secondary" block onClick={() => void reload()}>
+              Try again
+            </Button>
+          </div>
+        ) : (
+          <Skeleton rows={2} />
+        )}
+      </Group>
+    );
+  }
 
   return (
     <div className="settings">
-      <section className="settings-section" aria-labelledby="settings-expiry">
-        <h3 id="settings-expiry">Expiry</h3>
-        <div className="field">
-          <label htmlFor={ids.days}>Expiring soon window (days)</label>
-          <input
-            id={ids.days}
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={MAX_SOON_DAYS}
-            step={1}
-            value={daysText}
-            aria-invalid={daysInvalid || undefined}
-            aria-describedby={ids.daysHelp}
-            onChange={(e) => {
-              setDaysText(e.target.value);
-              const days = parseDays(e.target.value);
-              if (days !== null && days !== settings.expiring_soon_days) {
-                void save({ expiring_soon_days: days });
-              }
-            }}
-            onBlur={() => {
-              if (parseDays(daysText) === null) setDaysText(String(settings.expiring_soon_days));
-            }}
+      {householdGroup}
+
+      <Group title="Just for you">
+        <ListRow label="Notifications" value={reminderValue(settings)} onPress={onNotifications} />
+        <ListRow
+          label="Use soon window"
+          value={soonValue(settings.expiring_soon_days)}
+          onPress={() => setSheet('soon')}
+        />
+        <ListRow
+          label="Diet"
+          value={dietValue(settings.dietary)}
+          onPress={() => setSheet('diet')}
+        />
+        <SwitchRow
+          label="Keep original photos"
+          sub={settings.keep_photos ? 'Kept with their items' : 'Read, then discarded'}
+          checked={settings.keep_photos}
+          onChange={(on) => void save({ keep_photos: on })}
+        />
+      </Group>
+
+      <Group title="App">
+        {auth.status !== 'unavailable' && (
+          <ListRow
+            label="Account"
+            value={signedIn ? (me?.name ?? auth.user.email) : 'Not signed in'}
+            onPress={signedIn ? onAccount : onSignIn}
           />
-          <span id={ids.daysHelp} className={daysInvalid ? 'form-error' : 'muted'}>
-            {daysInvalid
-              ? `Enter a whole number from 0 to ${MAX_SOON_DAYS}.`
-              : 'Items within this many days of their date are marked “Use soon”. 0 means today only.'}
-          </span>
-        </div>
-      </section>
-
-      <NotificationsSection settings={settings} onSave={save} />
-
-      <section className="settings-section" aria-labelledby="settings-dietary">
-        <h3 id="settings-dietary">Dietary preferences</h3>
-        <p className="muted">Recipe suggestions follow these.</p>
-        <div className="check-list">
-          {DIETARY_OPTIONS.map((option) => (
-            <label key={option.id} className="check">
-              <input
-                type="checkbox"
-                checked={settings.dietary.includes(option.id)}
-                onChange={(e) => {
-                  const dietary = e.target.checked
-                    ? [...settings.dietary, option.id]
-                    : settings.dietary.filter((d) => d !== option.id);
-                  void save({ dietary });
-                }}
-              />
-              {option.label}
-            </label>
-          ))}
-        </div>
-      </section>
-
-      <section className="settings-section" aria-labelledby="settings-photos">
-        <h3 id="settings-photos">Photos</h3>
-        <label className="check">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={settings.keep_photos}
-            aria-describedby={ids.photosHelp}
-            onChange={(e) => void save({ keep_photos: e.target.checked })}
-          />
-          Keep original photos
-        </label>
-        <p id={ids.photosHelp} className="muted">
-          {settings.keep_photos
-            ? 'Photos are kept with their items after the details are read, at the size sent for reading.'
-            : 'Off: a photo is used only to read the item’s details, then discarded. You can still keep a small thumbnail.'}
-        </p>
-      </section>
-
-      <section className="settings-section" aria-labelledby="settings-export">
-        <h3 id="settings-export">Export</h3>
-        <p className="muted">
-          Download everything you have recorded, including used and thrown-away items. The file is
-          made on this device, so it works offline.
-        </p>
-        <div className="chip-row">
-          <button type="button" className="button secondary" onClick={() => void exportAs('csv')}>
-            Export CSV
-          </button>
-          <button type="button" className="button secondary" onClick={() => void exportAs('json')}>
-            Export JSON
-          </button>
-        </div>
-      </section>
-
-      <HouseholdSection />
-
-      <AccountSection />
+        )}
+        <ListRow label="Export my data" onPress={() => setSheet('export')} />
+      </Group>
 
       {error && (
         <p className="form-error" role="alert">
           {error}
         </p>
       )}
-      <p className="settings-status muted" role="status">
+      <p className="visually-hidden" role="status">
         {status}
       </p>
+
+      {sheet === 'soon' && (
+        <BottomSheet title="Use soon window" onClose={() => setSheet(null)}>
+          <p className="sheet-text">
+            Food this close to its date shows under Use soon and in your reminder.
+          </p>
+          <div className="choice-list" role="radiogroup" aria-label="Use soon window">
+            {[...new Set([...SOON_CHOICES, settings.expiring_soon_days])]
+              .filter((d) => d <= MAX_SOON_DAYS)
+              .sort((a, b) => a - b)
+              .map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.expiring_soon_days === days}
+                  className="choice-row"
+                  onClick={() => {
+                    void save({ expiring_soon_days: days });
+                    setSheet(null);
+                  }}
+                >
+                  {soonValue(days)}
+                  <span className="choice-tick" aria-hidden="true">
+                    <CheckIcon size={18} />
+                  </span>
+                </button>
+              ))}
+          </div>
+        </BottomSheet>
+      )}
+
+      {sheet === 'diet' && (
+        <BottomSheet title="Diet" onClose={() => setSheet(null)}>
+          <p className="sheet-text">Recipe ideas follow these. Just for you.</p>
+          <div className="choice-list">
+            {DIETARY_OPTIONS.map((option) => {
+              const on = settings.dietary.includes(option.id);
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={on}
+                  className="choice-row"
+                  onClick={() =>
+                    void save({
+                      dietary: on
+                        ? settings.dietary.filter((d) => d !== option.id)
+                        : [...settings.dietary, option.id],
+                    })
+                  }
+                >
+                  {option.label}
+                  <span className="choice-tick" aria-hidden="true">
+                    <CheckIcon size={18} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <Button block onClick={() => setSheet(null)}>
+            Done
+          </Button>
+        </BottomSheet>
+      )}
+
+      {sheet === 'export' && (
+        <BottomSheet title="Export my data" onClose={() => setSheet(null)}>
+          <p className="sheet-text">
+            Everything you have recorded, including food you used up or threw away. The file is made
+            on this phone, so it works offline.
+          </p>
+          <div className="stack-actions">
+            <Button block onClick={() => void exportAs('csv')}>
+              Download a spreadsheet (CSV)
+            </Button>
+            <Button block variant="secondary" onClick={() => void exportAs('json')}>
+              Download everything (JSON)
+            </Button>
+          </div>
+        </BottomSheet>
+      )}
+
+      {sheet === 'invite' && household && remote && (
+        <InviteSheet
+          household={household}
+          remote={remote}
+          onCreated={() => void reload()}
+          onClose={() => setSheet(null)}
+        />
+      )}
     </div>
   );
 }

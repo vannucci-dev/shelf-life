@@ -3,6 +3,7 @@ export * from './icons';
 export { BottomSheet } from './BottomSheet';
 export { Button } from './Button';
 export { Card, Row } from './Card';
+export { CodeBoxes } from './CodeBoxes';
 export { DaysTile } from './DaysTile';
 export { PAST_TILE, tileText, type TileText, type TileTone } from './tileText';
 export { EmptyState } from './EmptyState';

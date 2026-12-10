@@ -3,11 +3,13 @@ import { AddFood } from './add/AddFood.tsx';
 import { ManualAddForm } from './add/ManualAddForm.tsx';
 import { AuthContext } from './auth/authContext.ts';
 import { getAuthService, type AuthService } from './auth/authService.ts';
+import { SignInScreen } from './auth/SignInScreen.tsx';
 import { ReviewScreen } from './barcode/ReviewScreen.tsx';
 import { getBarcodeRemote, type BarcodeRemote } from './barcode/remote.ts';
 import { useWaitingNames } from './barcode/useWaitingNames.ts';
 import { getRepository, type Repository } from './db';
 import { HomeScreen } from './home/HomeScreen.tsx';
+import { HouseholdScreen } from './household/HouseholdScreen.tsx';
 import { RemovedNotice } from './household/RemovedNotice.tsx';
 import { HouseholdContext } from './household/householdContext.ts';
 import { JoinScreen } from './household/JoinScreen.tsx';
@@ -20,7 +22,17 @@ import { PushPrompt } from './push/PushPrompt.tsx';
 import { usePushRefresh } from './push/usePushRefresh.ts';
 import { UpdatePrompt } from './pwa/UpdatePrompt.tsx';
 import { useOnlineStatus } from './pwa/useOnlineStatus.ts';
-import { joinCodeFromPath, ROUTE_PATHS, usePathname, useRoute, type Route } from './routing.ts';
+import {
+  joinCodeFromPath,
+  nextFromSearch,
+  replacePath,
+  ROUTE_PATHS,
+  signInPath,
+  goToPath,
+  usePathname,
+  useRoute,
+  type Route,
+} from './routing.ts';
 import { BottomBar, ScreenHeader, WifiOffIcon, type BarTab } from './ui';
 import { PhotoScreen } from './photo/PhotoScreen.tsx';
 import {
@@ -34,6 +46,8 @@ import { RecipesScreen } from './recipes/RecipesScreen.tsx';
 import { getRecipesRemote, type RecipesRemote } from './recipes/remote.ts';
 import { primeScanFeedback } from './scanner/feedback.ts';
 import { ScannerScreen } from './scanner/ScannerScreen.tsx';
+import { AccountScreen } from './settings/AccountScreen.tsx';
+import { NotificationsScreen } from './settings/NotificationsScreen.tsx';
 import { SettingsScreen } from './settings/SettingsScreen.tsx';
 import { getSyncRemote, type SyncRemote } from './sync/remote.ts';
 import { SyncNowContext, SyncStatusContext } from './sync/syncStatus.ts';
@@ -46,10 +60,26 @@ const BAR_TAB: Partial<Record<Route, BarTab>> = {
   inventory: 'inventory',
   recipes: 'recipes',
   settings: 'settings',
+  'settings-household': 'settings',
+  'settings-account': 'settings',
+  'settings-notifications': 'settings',
 };
 
-/** Full-screen flows that hide the bar: scanning, reviewing and reading a photo. */
-const NO_BAR: ReadonlySet<Route> = new Set<Route>(['scan', 'scan-review', 'photo', 'add']);
+/**
+ * Full-screen flows and pages with a Close button hide the bar: adding food,
+ * the settings pages, signing in and joining a household.
+ */
+const NO_BAR: ReadonlySet<Route> = new Set<Route>([
+  'scan',
+  'scan-review',
+  'photo',
+  'add',
+  'settings-household',
+  'settings-account',
+  'settings-notifications',
+  'sign-in',
+  'join',
+]);
 
 const BAR_HREFS: Readonly<Record<BarTab, string>> = {
   home: ROUTE_PATHS.home,
@@ -137,6 +167,8 @@ export function App({
     setNotice(text);
     leaveAdd();
   };
+  /** Signed in and named: on to the invite or screen that asked, without Back returning here. */
+  const afterSignIn = useCallback((next: string) => replacePath(next), []);
   const addedText = (n: number) => `${n} ${n === 1 ? 'item' : 'items'} added`;
 
   /** A screen: the shared header over its content, labelled by the heading. */
@@ -166,10 +198,62 @@ export function App({
   function screen(current: Route): ReactNode {
     switch (current) {
       case 'join':
+        return (
+          <main aria-labelledby="join-heading">
+            <JoinScreen
+              code={joinCodeFromPath(pathname)}
+              onClose={() => navigate('home')}
+              onJoined={(text) => {
+                setNotice(text);
+                navigate('home');
+              }}
+            />
+          </main>
+        );
+      case 'sign-in': {
+        const next = nextFromSearch(window.location.search);
+        return (
+          <main aria-labelledby="sign-in-heading">
+            <SignInScreen
+              next={next}
+              onClose={() => replacePath(next.startsWith('/join/') ? '/' : next)}
+              onDone={afterSignIn}
+            />
+          </main>
+        );
+      }
+      case 'settings-household':
+        return (
+          <main aria-labelledby="household-heading">
+            <HouseholdScreen
+              onClose={() => navigate('settings')}
+              onJoin={() => navigate('join')}
+              onSignIn={() => goToPath(signInPath(ROUTE_PATHS['settings-household']))}
+              onNotice={setNotice}
+            />
+          </main>
+        );
+      case 'settings-account':
         return page(
-          'join-heading',
-          'Join a household',
-          <JoinScreen code={joinCodeFromPath(pathname)} onDone={() => navigate('inventory')} />,
+          'account-heading',
+          'Account',
+          <AccountScreen
+            onSignIn={() => goToPath(signInPath(ROUTE_PATHS.settings))}
+            onLeft={(text) => {
+              setNotice(text);
+              replacePath(ROUTE_PATHS.settings);
+            }}
+          />,
+          { onClose: () => navigate('settings') },
+        );
+      case 'settings-notifications':
+        return page(
+          'notifications-heading',
+          'Notifications',
+          <NotificationsScreen
+            onSignIn={() => goToPath(signInPath(ROUTE_PATHS['settings-notifications']))}
+          />,
+          { onClose: () => navigate('settings') },
         );
       case 'photo':
         return (
@@ -220,7 +304,17 @@ export function App({
           { onClose: leaveAdd },
         );
       case 'settings':
-        return page('settings-heading', 'Settings', <SettingsScreen />);
+        return page(
+          'settings-heading',
+          'Settings',
+          <SettingsScreen
+            onHousehold={() => navigate('settings-household')}
+            onAccount={() => navigate('settings-account')}
+            onNotifications={() => navigate('settings-notifications')}
+            onSignIn={() => goToPath(signInPath(ROUTE_PATHS.settings))}
+            onJoin={() => navigate('join')}
+          />,
+        );
       case 'recipes':
         return page(
           'recipes-heading',

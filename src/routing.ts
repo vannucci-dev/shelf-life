@@ -11,6 +11,10 @@ export type Route =
   | 'use-soon'
   | 'recipes'
   | 'settings'
+  | 'settings-household'
+  | 'settings-account'
+  | 'settings-notifications'
+  | 'sign-in'
   | 'scan'
   | 'scan-review'
   | 'photo'
@@ -23,6 +27,10 @@ export const ROUTE_PATHS: Readonly<Record<Route, string>> = {
   'use-soon': '/use-soon',
   recipes: '/recipes',
   settings: '/settings',
+  'settings-household': '/settings/household',
+  'settings-account': '/settings/account',
+  'settings-notifications': '/settings/notifications',
+  'sign-in': '/sign-in',
   scan: '/scan',
   'scan-review': '/scan/review',
   photo: '/photo',
@@ -62,9 +70,29 @@ export function joinCodeFromPath(pathname: string): string {
 
 /** Goes to a path on this site with a history entry, like following a link. */
 export function goToPath(path: string) {
-  if (window.location.pathname === path) return;
+  if (window.location.pathname + window.location.search === path) return;
   window.history.pushState(null, '', path);
   window.dispatchEvent(new Event(NAVIGATE_EVENT));
+}
+
+/** Goes to a path in place of the current history entry, so Back skips the page left behind. */
+export function replacePath(path: string) {
+  window.history.replaceState(null, '', path);
+  window.dispatchEvent(new Event(NAVIGATE_EVENT));
+}
+
+/**
+ * The sign-in screen for coming back to `next` afterwards (Req 12.2): an
+ * invite link, or the screen that sent the person to sign in.
+ */
+export function signInPath(next?: string): string {
+  return next && next !== '/' ? `/sign-in?next=${encodeURIComponent(next)}` : '/sign-in';
+}
+
+/** Where to go after signing in: `?next=` when it is a path on this site, else Home. */
+export function nextFromSearch(search: string): string {
+  const next = new URLSearchParams(search).get('next') ?? '';
+  return next.startsWith('/') && !next.startsWith('//') ? next : '/';
 }
 
 /** The current path, updated on navigation. */

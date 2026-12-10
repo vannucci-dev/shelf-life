@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BottomSheet, Button } from '../ui';
 import { onHouseholdChange } from './events';
 
 /**
@@ -19,15 +20,16 @@ export function RemovedNotice() {
   );
 
   if (!removedFrom) return null;
+  const close = () => setRemovedFrom(null);
   return (
-    <div className="notice-banner" role="alert">
-      <p>
-        You were removed from <strong>{removedFrom}</strong>. Its items have been cleared from this
-        device, and you now have an inventory of your own.
+    <BottomSheet title={`You were removed from ${removedFrom}`} role="alertdialog" onClose={close}>
+      <p className="sheet-text">
+        The owner took you out of the household. Its food has been cleared from this phone, and you
+        now have a kitchen of your own.
       </p>
-      <button type="button" className="button secondary" onClick={() => setRemovedFrom(null)}>
+      <Button block onClick={close}>
         OK
-      </button>
-    </div>
+      </Button>
+    </BottomSheet>
   );
 }

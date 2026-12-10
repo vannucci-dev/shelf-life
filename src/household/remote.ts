@@ -130,16 +130,16 @@ export function inviteLink(code: string, origin = window.location.origin): strin
 export function inviteFailureMessage(status: InviteFailure, retryAfterSeconds = 0): string {
   switch (status) {
     case 'invalid':
-      return 'That code doesn’t match an invite. Check it with the person who sent it.';
+      return 'No household has that code. Check the letters and try again.';
     case 'expired':
-      return 'That invite has expired. Ask for a new one.';
+      return 'This invite has expired. Ask whoever invited you for a new one.';
     case 'revoked':
-      return 'That invite was cancelled. Ask for a new one.';
+      return 'This invite was cancelled by the household owner.';
     case 'full':
       return 'That household is full (20 people).';
     case 'rate_limited': {
       const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
-      return `Too many codes tried. Wait ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} and try again.`;
+      return `Too many tries. Wait ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} and try again.`;
     }
   }
 }
