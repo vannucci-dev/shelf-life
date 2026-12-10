@@ -14,8 +14,12 @@ import {
   type ModelRequest,
 } from './recipes.ts';
 
-/** The default model. Override with the RECIPES_MODEL secret, no code change needed. */
-export const DEFAULT_MODEL = 'claude-opus-5-5';
+/**
+ * The default model. Sonnet 5.5 rather than Opus, for speed: finding everyday
+ * recipes is mostly searching and reading (Lorenzo's choice, 2026-12-10).
+ * Override with the RECIPES_MODEL secret, no code change needed.
+ */
+export const DEFAULT_MODEL = 'claude-sonnet-5-5';
 
 /**
  * The whole search, across any paused turns. Supabase stops an edge function
