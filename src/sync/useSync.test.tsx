@@ -42,24 +42,25 @@ describe('sync in the app', () => {
     expect(server.calls).toEqual([]);
   });
 
-  it('starts syncing after sign-in and shows the status in Settings', async () => {
+  it('starts syncing after sign-in and shows the status in Settings → Account', async () => {
     const server = new FakeSyncServer();
     const auth = fakeAuth();
     const repo = testRepository();
     await repo.items.create({ name: 'Rice', location: 'pantry' });
-    window.history.replaceState(null, '', '/settings');
-    render(<App repository={repo} auth={auth} sync={server.remoteFor(user.id)} />);
+    window.history.replaceState(null, '', '/sign-in?next=%2Fsettings%2Faccount');
+    render(<App repository={repo} auth={auth} sync={server.remoteFor(user.id)} household={null} />);
 
     fireEvent.change(await screen.findByLabelText('Email'), { target: { value: user.email } });
-    fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }));
-    fireEvent.change(await screen.findByLabelText('Code from the email'), {
+    fireEvent.click(screen.getByRole('button', { name: 'Email me a code' }));
+    fireEvent.change(await screen.findByLabelText('Code'), {
       target: { value: '123456' },
     });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     });
 
-    expect(await screen.findByText(/Synced with your other devices at/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument();
+    expect(await screen.findByText(/^Today at \d\d:\d\d$/)).toBeInTheDocument();
     expect([...server.tables.items.values()].map((r) => [r.name, r.owner_id])).toEqual([
       ['Rice', 'user-1'],
     ]);
@@ -68,7 +69,7 @@ describe('sync in the app', () => {
   it('shows when a sync fails', async () => {
     const server = new FakeSyncServer();
     server.offline = true;
-    window.history.replaceState(null, '', '/settings');
+    window.history.replaceState(null, '', '/settings/account');
     render(
       <App repository={testRepository()} auth={fakeAuth(user)} sync={server.remoteFor(user.id)} />,
     );

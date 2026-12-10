@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinCodeFromPath, routeFromPath } from './routing';
+import { joinCodeFromPath, nextFromSearch, routeFromPath, signInPath } from './routing';
 
 describe('routeFromPath', () => {
   it('maps /use-soon, with or without a trailing slash', () => {
@@ -37,5 +37,23 @@ describe('joinCodeFromPath', () => {
     expect(joinCodeFromPath('/join/K7MPQ2')).toBe('K7MPQ2');
     expect(joinCodeFromPath('/join/k7mpq2/')).toBe('k7mpq2');
     expect(joinCodeFromPath('/join')).toBe('');
+  });
+});
+
+describe('sign-in paths', () => {
+  it('maps the settings pages and sign-in', () => {
+    expect(routeFromPath('/settings/household')).toBe('settings-household');
+    expect(routeFromPath('/settings/account')).toBe('settings-account');
+    expect(routeFromPath('/settings/notifications')).toBe('settings-notifications');
+    expect(routeFromPath('/sign-in')).toBe('sign-in');
+  });
+
+  it('carries where to go next, and only to paths on this site', () => {
+    expect(signInPath('/join/K7MPQ2')).toBe('/sign-in?next=%2Fjoin%2FK7MPQ2');
+    expect(signInPath('/')).toBe('/sign-in');
+    expect(nextFromSearch('?next=%2Fjoin%2FK7MPQ2')).toBe('/join/K7MPQ2');
+    expect(nextFromSearch('?next=https%3A%2F%2Fevil.example')).toBe('/');
+    expect(nextFromSearch('?next=%2F%2Fevil.example')).toBe('/');
+    expect(nextFromSearch('')).toBe('/');
   });
 });

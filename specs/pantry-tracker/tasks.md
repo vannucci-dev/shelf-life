@@ -225,12 +225,13 @@ Each slice is one PR that leaves the app working, built from the boards named in
   - Done: the search runs as an edge-runtime background task (`EdgeRuntime.waitUntil`), so it finishes and caches its answer if the phone disconnects; after a client timeout the app looks in the cache again. Saved recipes are matched to today's food by name, so they show "You have" and offer Cooked it too. Composites in `docs/screens/task-29/`.
   - _Req: 10.1–10.11_
 
-- [ ] **30. Settings, household and sign-in**
+- [x] **30. Settings, household and sign-in**
   - Settings as a grouped list (notifications, use-soon window, diet, keep photos, export, household, account); no Appearance row. Notifications blocked and iPhone "Add to Home Screen" states.
   - Household page (members with "joined" dates, owner controls, low-key invite code), invite sheet, "Your name".
   - Account and delete-account screens with the household rules explained.
   - Sign-in (Continue with Google, email code), join by code, join confirm, bring-my-items choice, code errors, and the "You were removed" notice.
   - Boards: Settings, Household, Invite, DisplayName, Account, DeleteAccount, NotificationsBlocked, NotificationsIphone, SignIn, SignInCode, JoinCode, JoinConfirm, JoinBringItems, JoinCodeError.
+  - Pages at `/settings/household`, `/settings/account` and `/settings/notifications`; sign-in at `/sign-in?next=<path>` (Google comes back there, then "What should we call you?", then on to `next`); an invite opened signed out goes through sign-in and back. Board-vs-app composites in `docs/screens/task-30`.
   - _Req: 5.2, 8.3, 11.2–11.14, 12.1, 13.6_
 
 ## M8: Polish and ship

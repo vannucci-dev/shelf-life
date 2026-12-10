@@ -78,6 +78,8 @@ export interface FakeBackendOptions {
   google?: boolean;
   /** What Google does when the app sends someone there. Default 'allow'. */
   googleAnswer?: 'allow' | 'deny';
+  /** How the signed-in user signed in. Default 'email'. */
+  provider?: 'email' | 'google';
 }
 
 export interface FakeBackend {
@@ -127,6 +129,8 @@ function accessToken(): string {
   ].join('.');
 }
 
+let provider: 'email' | 'google' = 'email';
+
 function authUser() {
   return {
     id: USER.id,
@@ -134,7 +138,7 @@ function authUser() {
     role: 'authenticated',
     email: USER.email,
     email_confirmed_at: '2026-01-01T00:00:00Z',
-    app_metadata: { provider: 'email', providers: ['email'] },
+    app_metadata: { provider, providers: [provider] },
     user_metadata: {},
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
@@ -197,6 +201,7 @@ export async function fakeBackend(
   options: FakeBackendOptions = {},
 ): Promise<FakeBackend> {
   const { signedIn = true, functions = {}, google = false, googleAnswer = 'allow' } = options;
+  provider = options.provider ?? 'email';
   const stamp = makeClock();
   const realtime = fakeRealtime();
   const tables = new Map<string, Map<string, Row>>();
@@ -307,6 +312,12 @@ export async function fakeBackend(
           removedFrom: null,
         };
         return backend.household.id;
+      case 'rename_household':
+        h.name = String(args.p_name ?? '');
+        return null;
+      case 'remove_member':
+        h.members = h.members.filter((m) => m.user_id !== args.p_user);
+        return null;
       case 'set_display_name': {
         const shown = String(args.p_name ?? '').trim() || 'cook';
         h.members = h.members.map((m) => (m.user_id === USER.id ? { ...m, name: shown } : m));
@@ -368,6 +379,7 @@ export async function fakeBackend(
       if (body.auth_code !== 'e2e-oauth-code' || !body.code_verifier) {
         return json(route, 400, { code: 'bad_code_verifier', msg: 'invalid flow state' });
       }
+      provider = 'google';
       return json(route, 200, session());
     }
     if (path === '/auth/v1/token') return json(route, 200, session());

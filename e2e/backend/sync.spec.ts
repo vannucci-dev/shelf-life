@@ -13,15 +13,19 @@ test('sign in, edit offline, and the change syncs when the connection returns', 
 }) => {
   const backend = await fakeBackend(page, { signedIn: false });
 
-  await page.goto('/settings');
+  await page.goto('/sign-in?next=%2Fsettings%2Faccount');
   await page.getByLabel('Email').fill(USER.email);
-  await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
-  await page.getByLabel('Code from the email').fill('123456');
+  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await page.getByLabel('Code').fill('123456');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByText(`Signed in as ${USER.email}`)).toBeVisible();
-  await expect(page.getByText(/Synced with your other devices/)).toBeVisible();
+  await expect(page.getByLabel('Your name')).toHaveValue('cook');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByRole('heading', { name: 'Account' })).toBeVisible();
+  await expect(page.getByText(USER.email)).toBeVisible();
+  await expect(page.getByText(/^Today at \d\d:\d\d$/)).toBeVisible();
 
   // Lose the connection, then add and edit an item.
+  await page.getByRole('button', { name: 'Close' }).click();
   await context.setOffline(true);
   backend.offline = true;
   await expect(page.getByRole('status').filter({ hasText: 'Offline' })).toBeVisible();

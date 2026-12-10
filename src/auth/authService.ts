@@ -21,6 +21,8 @@ import { getSupabaseClient } from '../supabase/client';
 export interface AuthUser {
   id: string;
   email: string;
+  /** How they signed in: 'google', or 'email' for the emailed code. */
+  provider?: string;
 }
 
 export interface AuthService {
@@ -59,10 +61,13 @@ export class AuthError extends Error {
 interface SupabaseUserLike {
   id: string;
   email?: string | null;
+  app_metadata?: { provider?: string };
 }
 
 function toAuthUser(user: SupabaseUserLike | null | undefined): AuthUser | null {
-  return user ? { id: user.id, email: user.email ?? '' } : null;
+  if (!user) return null;
+  const provider = user.app_metadata?.provider;
+  return { id: user.id, email: user.email ?? '', ...(provider ? { provider } : {}) };
 }
 
 /** Turns Supabase errors into short messages a person can act on. */
@@ -72,7 +77,7 @@ function friendly(error: { message?: string; status?: number; code?: string }): 
     return new AuthError('Too many emails sent. Wait a minute and try again.');
   }
   if (/expired|invalid/i.test(message) && /otp|token|code/i.test(message)) {
-    return new AuthError('That code is wrong or has expired. Request a new email.');
+    return new AuthError('That code didn’t work. Check it or send a new one.');
   }
   if (/fetch|network/i.test(message)) {
     return new AuthError('Could not reach the server. Check your connection.');
@@ -119,7 +124,7 @@ export function createSupabaseAuthService(
   client: SupabaseClient,
   {
     emailHasCode = false,
-    redirectTo = () => `${window.location.origin}/settings`,
+    redirectTo = () => window.location.href.split('#')[0]!,
     settingsUrl,
     apiKey,
   }: {

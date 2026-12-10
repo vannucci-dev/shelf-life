@@ -66,7 +66,7 @@ describe('createSupabaseAuthService', () => {
     const service = createSupabaseAuthService(client);
     await expect(service.sendSignInEmail('me@example.com')).rejects.toThrow('Too many emails');
     await expect(service.verifyCode('me@example.com', '000000')).rejects.toThrow(
-      'wrong or has expired',
+      'That code didn’t work',
     );
   });
 

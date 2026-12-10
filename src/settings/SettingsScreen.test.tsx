@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../App.tsx';
 import type { Repository } from '../db';
@@ -31,12 +31,15 @@ describe('Settings', () => {
 
   it('shows the defaults: 3 days, no diets, photos not kept (Req 3.1, 8.2)', async () => {
     openSettings();
-    expect(await screen.findByLabelText('Expiring soon window (days)')).toHaveValue(3);
-    expect(screen.getByRole('checkbox', { name: 'Vegetarian' })).not.toBeChecked();
+    expect(await screen.findByRole('button', { name: /Use soon window/ })).toHaveTextContent(
+      '3 days',
+    );
+    expect(screen.getByRole('button', { name: /Diet/ })).toHaveTextContent('None set');
+    expect(screen.getByRole('button', { name: /Notifications/ })).toHaveTextContent('Off');
     expect(screen.getByRole('switch', { name: 'Keep original photos' })).not.toBeChecked();
   });
 
-  it('saves the expiring-soon window, and Use soon follows it (Req 3.1)', async () => {
+  it('saves the use-soon window, and Use soon follows it (Req 3.1)', async () => {
     await repo.items.create({
       name: 'Cheese',
       location: 'fridge',
@@ -44,33 +47,32 @@ describe('Settings', () => {
       expiry_kind: 'use_by',
     });
     openSettings();
-    fireEvent.change(await screen.findByLabelText('Expiring soon window (days)'), {
-      target: { value: '7' },
-    });
+    fireEvent.click(await screen.findByRole('button', { name: /Use soon window/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Use soon window' });
+    expect(within(sheet).getByRole('radio', { name: '3 days' })).toBeChecked();
+    fireEvent.click(within(sheet).getByRole('radio', { name: '7 days' }));
     await waitFor(async () => expect((await repo.settings.get()).expiring_soon_days).toBe(7));
-    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Use soon window/ })).toHaveTextContent(
+      '7 days',
+    );
 
     fireEvent.click(screen.getByRole('link', { name: 'Home' }));
     expect(await screen.findByText('Cheese')).toBeInTheDocument();
   });
 
-  it('does not save an invalid window, and restores the saved one on blur', async () => {
-    await repo.settings.update({ expiring_soon_days: 5 });
+  it('keeps a window set before that isn’t one of the choices', async () => {
+    await repo.settings.update({ expiring_soon_days: 4 });
     openSettings();
-    const input = await screen.findByLabelText('Expiring soon window (days)');
-    await waitFor(() => expect(input).toHaveValue(5));
-
-    fireEvent.change(input, { target: { value: '99' } });
-    expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByText('Enter a whole number from 0 to 30.')).toBeInTheDocument();
-    fireEvent.blur(input);
-    expect(input).toHaveValue(5);
-    expect((await repo.settings.get()).expiring_soon_days).toBe(5);
+    fireEvent.click(await screen.findByRole('button', { name: /Use soon window.*4 days/ }));
+    expect(screen.getByRole('radio', { name: '4 days' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Today only' })).not.toBeChecked();
   });
 
   it('saves dietary preferences and the keep-photos toggle (Req 8.2)', async () => {
     openSettings();
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Vegan' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Diet/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Vegan' }));
     await waitFor(async () => expect((await repo.settings.get()).dietary).toEqual(['vegan']));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Gluten-free' }));
     await waitFor(async () =>
@@ -78,10 +80,23 @@ describe('Settings', () => {
     );
     fireEvent.click(screen.getByRole('checkbox', { name: 'Vegan' }));
     await waitFor(async () => expect((await repo.settings.get()).dietary).toEqual(['gluten_free']));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('button', { name: /Diet/ })).toHaveTextContent('Gluten-free');
 
     fireEvent.click(screen.getByRole('switch', { name: 'Keep original photos' }));
     await waitFor(async () => expect((await repo.settings.get()).keep_photos).toBe(true));
     expect(screen.getByRole('switch', { name: 'Keep original photos' })).toBeChecked();
+  });
+
+  it('opens Notifications, and has no household or account rows without a backend', async () => {
+    openSettings();
+    fireEvent.click(await screen.findByRole('button', { name: /Notifications/ }));
+    expect(window.location.pathname).toBe('/settings/notifications');
+    expect(await screen.findByRole('heading', { name: 'Notifications' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Household/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Account/ })).not.toBeInTheDocument();
   });
 
   describe('export (Req 7.4)', () => {
@@ -109,7 +124,8 @@ describe('Settings', () => {
       await repo.items.finish(eggs.id, 'consumed');
       openSettings();
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Export CSV' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Export my data' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Download a spreadsheet (CSV)' }));
       const fileName = `shelf-life-${toLocalIsoDate()}.csv`;
       expect(await screen.findByText(`Exported 2 items to ${fileName}`)).toBeInTheDocument();
 
@@ -127,7 +143,8 @@ describe('Settings', () => {
       await repo.items.create({ name: 'Rice', location: 'pantry' });
       openSettings();
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Export JSON' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Export my data' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Download everything (JSON)' }));
       await screen.findByText(/^Exported 1 item to shelf-life-.*\.json$/);
 
       const data = JSON.parse(await saved[0]!.blob.text());

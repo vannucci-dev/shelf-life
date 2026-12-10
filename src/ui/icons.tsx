@@ -279,3 +279,26 @@ export const PotIcon = ({ size = 96 }: P) => (
     <path d="M66 44c0-6 6-6 6-12s-6-6-6-12" />
   </Icon>
 );
+
+/* Settings, household and sign-in (task 30). */
+export const BellIcon = (p: P) => (
+  <Icon size={20} {...p}>
+    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+    <path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" />
+  </Icon>
+);
+
+export const ShareIcon = (p: P) => (
+  <Icon size={20} strokeWidth={2.2} {...p}>
+    <path d="M12 3v13" />
+    <path d="m7 8 5-5 5 5" />
+    <path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />
+  </Icon>
+);
+
+export const CopyIcon = (p: P) => (
+  <Icon size={20} strokeWidth={2.2} {...p}>
+    <path d="M9 9h11v11H9z" />
+    <path d="M5 15H4V4h11v1" />
+  </Icon>
+);
