@@ -2880,6 +2880,12 @@ main:has(.action-bar) {
   border: 1px dashed #a9a196;
 }
 
+/* Have some, but less than the recipe needs: amber, like "use soon". */
+.chips-short .ingredient-chip {
+  background: var(--soon-bg);
+  border: 1px dashed #c9a25a;
+}
+
 .ingredient-qty {
   font-weight: 500;
 }

@@ -24,6 +24,10 @@ export interface SuggestedIngredient {
   item_id: string | null;
   status: IngredientStatus;
   expiring: boolean;
+  /** The recipe needs more of the item than there is (6 peppers, 1 in the fridge). */
+  short?: boolean;
+  /** How much of the item there is, such as "1" or "250 g". */
+  have_text?: string | null;
 }
 
 /** A published recipe found online (ADR-0006). The method stays on the source page. */
@@ -73,6 +77,8 @@ const ingredientSchema = z.object({
   item_id: nullableString,
   status: z.enum(['have', 'staple', 'missing']).catch('missing'),
   expiring: z.boolean().catch(false),
+  short: z.boolean().catch(false),
+  have_text: nullableString,
 });
 const recipeSchema = z.object({
   id: z.string().min(1),

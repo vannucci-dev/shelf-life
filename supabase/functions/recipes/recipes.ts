@@ -227,7 +227,7 @@ export function parseRequest(body: unknown): ParsedRequest {
 }
 
 /** Bump when the prompt or the answer's shape changes, so cached answers are not reused. */
-export const PROMPT_VERSION = 1;
+export const PROMPT_VERSION = 2;
 
 /**
  * A stable key for the inventory snapshot and filters (cache per snapshot).
@@ -261,21 +261,22 @@ Use the web_search tool to find recipes on the allowed recipe sites, and web_fet
 
 Choose recipes by these goals, in order:
 1. Use up items marked "expiring" (close to their date, or opened).
-2. Need as few ingredients the user doesn't have as possible.
+2. Need as few ingredients the user doesn't have as possible, and no more of an item than the user has. The quantities in the inventory are what is really there: with 1 pepper, don't pick a recipe built on 6 peppers.
 3. Quick and realistic for a home cook.
 
 Rules:
 - Salt, pepper, cooking oil and water are always available.
+- An inventory item counts only as itself. A different variety, flavour or product is not a match and is not available: coconut yoghurt is not Greek yoghurt, bell peppers are not chillies, cheddar is not feta, plain flour is not self-raising flour. Prefer recipes that call for what the user actually has.
 - Respect every dietary requirement strictly. If a maximum time is given, the recipe's total time must not exceed it.
 - If "only what I have" is on, every ingredient must be in the inventory or be salt, pepper, oil or water. Optional garnishes may be left out.
 - Pick ${RECIPE_COUNT} different recipes: vary the main ingredient and the style.
-- Search efficiently: a few well-aimed searches that combine the expiring items, then read only the pages you need.
+- Work quickly, the user is waiting: start with two or three searches at once that combine the expiring items, use the ingredient lists the search results already show, and read a page only when its ingredients aren't shown. Don't search again once you have ${RECIPE_COUNT} good recipes.
 
 When you have them, call ${SUBMIT_TOOL} once with the recipes. For each one:
 - title: as published. url: the recipe page's URL exactly as found.
 - minutes: the total time stated on the page, or your best reading of it; null if the page doesn't say.
 - servings: as stated, or null.
-- ingredients: the page's ingredient list, each with a short name ("chopped tomatoes"), the quantity as written ("400 g can") or null, and "item": the inventory reference (such as "i3") when the user has it, else null. Never invent references.
+- ingredients: the page's ingredient list, each with a short name ("chopped tomatoes"), the quantity as written, number first ("400 g can", "6", "2 tbsp") or null, and "item": the inventory reference (such as "i3") only when that inventory item is the same ingredient, else null. Never invent references, and never point a reference at a different variety or a substitute.
 - summary: one sentence in your own words on why it's a good pick now. Don't copy the method.
 - tags: up to three lower-case words such as "vegetarian", "one-pot", "pasta".`;
 
@@ -404,6 +405,13 @@ export interface RecipeIngredient {
   status: IngredientStatus;
   /** True when it uses an inventory item that is expiring soon or opened. */
   expiring: boolean;
+  /**
+   * The recipe needs more of the item than the user has (6 peppers, 1 in the
+   * fridge). The name is also listed in `missing`, so it counts as something to buy.
+   */
+  short: boolean;
+  /** How much of the item the user has, such as "1" or "250 g", when known. */
+  have_text: string | null;
 }
 
 export interface Recipe {
@@ -492,12 +500,15 @@ export function normaliseRecipes(
       if (!name) continue;
       const item = ing.data.item ? byRef.get(ing.data.item.trim()) : undefined;
       const status: IngredientStatus = item ? 'have' : isStaple(name) ? 'staple' : 'missing';
+      const quantity = clean(ing.data.quantity, 40);
       ingredients.push({
         name,
-        quantity: clean(ing.data.quantity, 40),
+        quantity,
         item_id: item?.id ?? null,
         status,
         expiring: !!item && (item.expiring || item.opened),
+        short: !!item && needsMoreThanHave(quantity, item),
+        have_text: item ? haveText(item) : null,
       });
     }
     if (ingredients.length === 0) continue;
@@ -507,7 +518,8 @@ export function normaliseRecipes(
     const expiringItems = [
       ...new Set(ingredients.flatMap((i) => (i.item_id && i.expiring ? [i.item_id] : []))),
     ];
-    const missing = ingredients.filter((i) => i.status === 'missing').map((i) => i.name);
+    // Not having enough of something means buying more, like a missing ingredient.
+    const missing = ingredients.filter((i) => i.status === 'missing' || i.short).map((i) => i.name);
 
     const minutes =
       raw.data.minutes !== null && Number.isFinite(raw.data.minutes) && raw.data.minutes > 0
@@ -555,6 +567,116 @@ export function rankRecipes(recipes: readonly Recipe[]): Recipe[] {
       time(a) - time(b) ||
       a.title.localeCompare(b.title),
   );
+}
+
+// ---------------------------------------------------------------------------
+// Is there enough? (recipe amount against the inventory quantity)
+// ---------------------------------------------------------------------------
+
+type Dimension = 'mass' | 'volume';
+
+const MEASURES: Record<string, { dimension: Dimension; factor: number }> = {
+  mg: { dimension: 'mass', factor: 0.001 },
+  g: { dimension: 'mass', factor: 1 },
+  gr: { dimension: 'mass', factor: 1 },
+  gram: { dimension: 'mass', factor: 1 },
+  grams: { dimension: 'mass', factor: 1 },
+  kg: { dimension: 'mass', factor: 1000 },
+  oz: { dimension: 'mass', factor: 28.35 },
+  lb: { dimension: 'mass', factor: 453.6 },
+  lbs: { dimension: 'mass', factor: 453.6 },
+  ml: { dimension: 'volume', factor: 1 },
+  cl: { dimension: 'volume', factor: 10 },
+  dl: { dimension: 'volume', factor: 100 },
+  l: { dimension: 'volume', factor: 1000 },
+  lt: { dimension: 'volume', factor: 1000 },
+  litre: { dimension: 'volume', factor: 1000 },
+  litres: { dimension: 'volume', factor: 1000 },
+  liter: { dimension: 'volume', factor: 1000 },
+  liters: { dimension: 'volume', factor: 1000 },
+};
+
+/** Item units that mean "this many things". */
+const COUNT_WORDS = new Set(['', 'pc', 'pcs', 'piece', 'pieces', 'x', 'each', 'item', 'items']);
+
+const FRACTIONS: Record<string, number> = {
+  '½': 0.5,
+  '¼': 0.25,
+  '¾': 0.75,
+  '⅓': 0.333,
+  '⅔': 0.667,
+};
+
+type Need =
+  { kind: 'measure'; dimension: Dimension; base: number } | { kind: 'count'; count: number };
+
+/**
+ * The least a recipe quantity asks for: "200 g", "6", "1 1/2 kg", "2-3",
+ * "2 x 400g". Undefined for "a handful", "1 tin" or "3 cloves", which can't
+ * be compared with what's in the kitchen.
+ */
+export function parseNeed(text: string | null): Need | undefined {
+  if (!text) return undefined;
+  let t = text.trim().toLowerCase().replace(/,/g, '.');
+  t = t.replace(/(\d*)\s*([½¼¾⅓⅔])/g, (_, whole: string, f: string) =>
+    String(Number(whole || 0) + FRACTIONS[f]!),
+  );
+  t = t.replace(
+    /(?:(\d+)\s+)?(\d+)\/(\d+)/g,
+    (_, whole: string | undefined, n: string, d: string) =>
+      String(Number(whole ?? 0) + Number(n) / Number(d)),
+  );
+  const packs = /^(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*([a-z]+)/.exec(t);
+  if (packs && MEASURES[packs[3]!]) {
+    const m = MEASURES[packs[3]!]!;
+    return {
+      kind: 'measure',
+      dimension: m.dimension,
+      base: Number(packs[1]) * Number(packs[2]) * m.factor,
+    };
+  }
+  // A range counts by its lower end: only call it short when even that is too much.
+  const match = /^(\d+(?:\.\d+)?)(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?\s*([a-z]+)?\.?(?:\s|$)/.exec(t);
+  if (!match) return undefined;
+  const value = Number(match[1]);
+  if (!Number.isFinite(value) || value <= 0) return undefined;
+  const word = match[2] ?? '';
+  const measure = MEASURES[word];
+  if (measure)
+    return { kind: 'measure', dimension: measure.dimension, base: value * measure.factor };
+  // "6 red peppers" counts peppers; "3 cloves" or "2 tbsp" measure something else.
+  return OTHER_MEASURES.test(word) ? undefined : { kind: 'count', count: value };
+}
+
+/** Words after a number that don't count whole items, so they can't be compared. */
+const OTHER_MEASURES =
+  /^(cloves?|tins?|cans?|jars?|packs?|packets?|bags?|bottles?|cartons?|tubs?|pots?|sprigs?|bunch(es)?|handfuls?|pinch(es)?|dash(es)?|splash(es)?|tsp|tbsp|teaspoons?|tablespoons?|cups?|slices?|sheets?|rashers?|sticks?|stalks?|heads?|knobs?|thumbs?|cm|inch(es)?|in|fl|pints?|qt|quarts?|portions?|servings?|balls?|fillets?|breasts?|thighs?|legs?|leaves|leaf|bulbs?|wedges?|strips?|blocks?|drops?)$/;
+
+function haveAmount(item: InventoryItem): Need | undefined {
+  if (item.quantity === null) return undefined;
+  const unit = (item.unit ?? '').trim().toLowerCase();
+  const measure = MEASURES[unit];
+  if (measure)
+    return { kind: 'measure', dimension: measure.dimension, base: item.quantity * measure.factor };
+  return COUNT_WORDS.has(unit) ? { kind: 'count', count: item.quantity } : undefined;
+}
+
+/** True only when both amounts are clear and the recipe needs more than the user has. */
+export function needsMoreThanHave(quantity: string | null, item: InventoryItem): boolean {
+  const need = parseNeed(quantity);
+  const have = haveAmount(item);
+  if (!need || !have) return false;
+  if (need.kind === 'measure' && have.kind === 'measure') {
+    return need.dimension === have.dimension && need.base > have.base * 1.001;
+  }
+  if (need.kind === 'count' && have.kind === 'count') return need.count > have.count;
+  return false;
+}
+
+function haveText(item: InventoryItem): string | null {
+  if (item.quantity === null) return null;
+  const amount = String(Math.round(item.quantity * 1000) / 1000);
+  return item.unit ? `${amount} ${item.unit}` : amount;
 }
 
 // ---------------------------------------------------------------------------

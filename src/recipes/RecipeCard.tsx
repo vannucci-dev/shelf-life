@@ -12,7 +12,7 @@ function Group({
 }: {
   title: string;
   list: SuggestedIngredient[];
-  kind: SuggestedIngredient['status'];
+  kind: SuggestedIngredient['status'] | 'short';
 }) {
   if (list.length === 0) return null;
   return (
@@ -26,6 +26,9 @@ function Group({
             {kind === 'have' && <CheckIcon size={13} />}
             {capitalise(ing.name)}
             {ing.quantity && <span className="ingredient-qty"> {ing.quantity}</span>}
+            {kind === 'short' && ing.have_text && (
+              <span className="ingredient-qty">, you have {ing.have_text}</span>
+            )}
             {ing.expiring && <span className="visually-hidden"> (use soon)</span>}
           </li>
         ))}
@@ -51,7 +54,8 @@ export function RecipeCard({ recipe, meta, saved, onToggleSave, onCooked, summar
   const panelId = useId();
   const pill = matchPill(recipe);
   const byStatus = (status: SuggestedIngredient['status']) =>
-    recipe.ingredients.filter((i) => i.status === status);
+    recipe.ingredients.filter((i) => i.status === status && !i.short);
+  const short = recipe.ingredients.filter((i) => i.short);
 
   return (
     <li className="recipe-card" aria-labelledby={headingId}>
@@ -89,6 +93,7 @@ export function RecipeCard({ recipe, meta, saved, onToggleSave, onCooked, summar
         <div className="recipe-panel" id={panelId}>
           {summary && <p className="recipe-summary">{summary}</p>}
           <Group title="You have" list={byStatus('have')} kind="have" />
+          <Group title="Not enough" list={short} kind="short" />
           <Group title="Staples" list={byStatus('staple')} kind="staple" />
           <Group title="Missing" list={byStatus('missing')} kind="missing" />
           {recipe.uses_items.length > 0 && (

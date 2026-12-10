@@ -88,3 +88,39 @@ describe('stepFor', () => {
     expect(stepFor({ quantity: 2, unit: 'kg' })).toBe(0.2);
   });
 });
+
+describe('matchPill with not enough of an item', () => {
+  it('does not count an ingredient the user has too little of', () => {
+    const base = {
+      id: 'r',
+      title: 'Stuffed peppers',
+      source_url: 'https://www.jamieoliver.com/x',
+      source_name: 'Jamie Oliver',
+      summary: '',
+      minutes: null,
+      servings: null,
+      tags: [],
+      uses_items: ['p'],
+      missing: ['red peppers'],
+      expiring_items: ['p'],
+      uses_expiring_count: 1,
+      source: 'url' as const,
+    };
+    const pill = matchPill({
+      ...base,
+      ingredients: [
+        {
+          name: 'red peppers',
+          quantity: '6',
+          item_id: 'p',
+          status: 'have',
+          expiring: true,
+          short: true,
+          have_text: '1',
+        },
+        { name: 'rice', quantity: '200 g', item_id: null, status: 'missing', expiring: false },
+      ],
+    });
+    expect(pill).toEqual({ text: 'You have 0 of 2', good: true });
+  });
+});
