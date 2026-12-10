@@ -3,6 +3,7 @@ import {
   daysBetween,
   expiryStatus,
   formatShortDate,
+  normaliseQuantity,
   resolveExpiry,
   toLocalIsoDate,
   type IsoDate,
@@ -19,7 +20,10 @@ export type PillTone = 'fresh' | 'soon' | 'expired';
 /** The quantity as a row shows it: "500 g", "2", or nothing when it isn't set. */
 export function formatQuantity(item: Pick<Item, 'quantity' | 'unit'>): string | null {
   if (item.quantity === undefined) return null;
-  return item.unit ? `${item.quantity} ${item.unit}` : String(item.quantity);
+  // Older items keep free-text units: "75 Gr" reads as "75 g".
+  const { quantity, unit } = normaliseQuantity(item.quantity, item.unit);
+  const amount = String(Math.round(quantity * 1000) / 1000);
+  return unit ? `${amount} ${unit}` : amount;
 }
 
 /**

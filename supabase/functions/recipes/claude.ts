@@ -14,8 +14,12 @@ import {
   type ModelRequest,
 } from './recipes.ts';
 
-/** The default model. Override with the RECIPES_MODEL secret, no code change needed. */
-export const DEFAULT_MODEL = 'claude-opus-5-5';
+/**
+ * The default model. Sonnet 5.5 rather than Opus, for speed: finding everyday
+ * recipes is mostly searching and reading (Lorenzo's choice, 2026-12-10).
+ * Override with the RECIPES_MODEL secret, no code change needed.
+ */
+export const DEFAULT_MODEL = 'claude-sonnet-5-5';
 
 /**
  * The whole search, across any paused turns. Supabase stops an edge function
@@ -96,6 +100,14 @@ export function createClaudeCaller(
     const seenUrls = new Set<string>();
     let container: string | undefined;
     let answeredBy = model;
+    // Where the time goes, for the function logs: model calls, searches and page reads.
+    const started = Date.now();
+    const stats = { calls: 0, searches: 0, fetches: 0 };
+    const logStats = (outcome: string) =>
+      console.log(
+        `recipes: ${outcome} in ${((Date.now() - started) / 1000).toFixed(1)} s, ` +
+          `${stats.calls} model calls, ${stats.searches} searches, ${stats.fetches} page reads`,
+      );
 
     try {
       for (let attempt = 0; attempt <= MAX_RESUMES; attempt++) {
@@ -157,6 +169,9 @@ export function createClaudeCaller(
           continue;
         }
         answeredBy = response.model;
+        stats.calls++;
+        stats.searches += response.usage?.server_tool_use?.web_search_requests ?? 0;
+        stats.fetches += response.usage?.server_tool_use?.web_fetch_requests ?? 0;
         if (response.container?.id) container = response.container.id;
         collectResultUrls(response.content, seenUrls);
 
@@ -165,6 +180,7 @@ export function createClaudeCaller(
             block.type === 'tool_use' && block.name === SUBMIT_TOOL,
         );
         if (submit) {
+          logStats('answered');
           return {
             answer: submit.input,
             seenUrls,
@@ -173,13 +189,16 @@ export function createClaudeCaller(
           };
         }
         if (response.stop_reason !== 'pause_turn') {
+          logStats(`stopped (${response.stop_reason})`);
           return { answer: null, seenUrls, stopReason: response.stop_reason, model: answeredBy };
         }
         // The server-side search loop paused: send its turn back unchanged to resume it.
         messages.push({ role: 'assistant', content: response.content });
       }
+      logStats('gave up after resuming');
       return { answer: null, seenUrls, stopReason: 'pause_turn', model: answeredBy };
     } catch (e) {
+      logStats('failed');
       if (e instanceof Anthropic.APIConnectionTimeoutError) throw new RecipesTimeoutError();
       throw e;
     }

@@ -26,7 +26,8 @@ export type SearchState =
 const IDLE: SearchState = { phase: 'idle' };
 
 /** After a client timeout the server keeps going (it runs as a background task), so look again. */
-const TIMEOUT_RECHECKS_MS = [20_000, 20_000, 20_000];
+// Every 10 s, so a server answer that lands just after the phone gave up shows quickly.
+const TIMEOUT_RECHECKS_MS = [10_000, 10_000, 10_000, 10_000, 10_000, 10_000];
 
 /** Set after the first search, so later misses can say "your food changed". */
 const SEARCHED_KEY = 'shelf-life:recipes-searched';

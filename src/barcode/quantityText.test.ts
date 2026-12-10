@@ -11,7 +11,8 @@ describe('parsePackSize', () => {
     ['6 x 330 ml', { quantity: 1980, unit: 'ml' }],
     ['4×0.1 l', { quantity: 0.4, unit: 'L' }],
     ['400 g (drained 240 g)', { quantity: 400, unit: 'g' }],
-    ['70 cl.', { quantity: 70, unit: 'cl' }],
+    ['70 cl.', { quantity: 700, unit: 'ml' }],
+    ['500 GR', { quantity: 500, unit: 'g' }],
   ])('%s', (text, expected) => {
     expect(parsePackSize(text)).toEqual(expected);
   });

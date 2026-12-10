@@ -3,6 +3,7 @@ import {
   defaultLocationFor,
   guessCategory,
   estimateExpiry,
+  normaliseQuantity,
   type ExpiryKind,
   type Location,
   type ShelfLifeRule,
@@ -73,14 +74,15 @@ export function draftFromExtracted(
   // No usable type from the model: guess one from the name, so a date can still be estimated.
   const category = known ? item.category! : (guessCategory(item.name) ?? '');
   const printed = item.expiry_date && item.expiry_kind !== 'none';
+  const size = normaliseQuantity(item.quantity, item.unit);
   const draft: PhotoDraft = {
     key: nextKey(),
     name: item.name,
     brand: item.brand,
     category,
     location: item.suggested_location,
-    quantity: item.quantity === null ? '' : String(round(item.quantity)),
-    unit: item.unit ?? '',
+    quantity: size.quantity === null ? '' : String(round(size.quantity)),
+    unit: size.unit ?? '',
     expiry_date: printed ? item.expiry_date! : '',
     expiry_kind: printed ? (item.expiry_kind as DatedKind) : 'best_before',
     auto_estimate: !printed,

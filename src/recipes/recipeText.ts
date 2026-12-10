@@ -22,12 +22,13 @@ export function matchPill(recipe: SuggestedRecipe): { text: string; good: boolea
   const expiring = [
     ...new Set(
       recipe.ingredients
-        .filter((i) => i.expiring && i.status === 'have')
+        .filter((i) => i.expiring && i.status === 'have' && !i.short)
         .map((i) => capitalise(i.name)),
     ),
   ];
   if (expiring.length > 0) return { text: `Uses ${listNames(expiring)}`, good: true };
-  const have = recipe.ingredients.filter((i) => i.status !== 'missing').length;
+  // Not enough of something (6 peppers, 1 at home) doesn't count as having it.
+  const have = recipe.ingredients.filter((i) => i.status !== 'missing' && !i.short).length;
   return {
     text: `You have ${have} of ${recipe.ingredients.length}`,
     good: recipe.ingredients.length - have <= 2,

@@ -3,6 +3,7 @@ import {
   buildUserText,
   cacheKey,
   isStaple,
+  needsMoreThanHave,
   normaliseRecipes,
   normaliseUrl,
   parseRequest,
@@ -321,5 +322,73 @@ describe('suggestRecipes', () => {
         throw new Error('boom');
       }, input),
     ).toEqual({ status: 'unavailable' });
+  });
+});
+
+describe('needsMoreThanHave', () => {
+  const peppers = item({ id: 'p', name: 'Red peppers', quantity: 1 });
+  const chillies = item({ id: 'c', name: 'Red Chillies', quantity: 75, unit: 'g' });
+  const milk = item({ id: 'm', name: 'Milk', quantity: 1, unit: 'L' });
+  const passata = item({ id: 't', name: 'Passata', quantity: 1, unit: 'jar' });
+
+  it.each([
+    ['6', peppers, true],
+    ['6 red peppers', peppers, true],
+    ['1', peppers, false],
+    ['1-2', peppers, false],
+    ['200 g', chillies, true],
+    ['50g', chillies, false],
+    ['0.2 kg', chillies, true],
+    ['500 ml', milk, false],
+    ['1½ litres', milk, true],
+    ['2 x 400 ml', milk, false],
+  ])('%s of %o', (quantity, which, short) => {
+    expect(needsMoreThanHave(quantity, which)).toBe(short);
+  });
+
+  it('never guesses when the amounts can’t be compared', () => {
+    expect(needsMoreThanHave('3 cloves', peppers)).toBe(false);
+    expect(needsMoreThanHave('2 tbsp', chillies)).toBe(false);
+    expect(needsMoreThanHave('200 g', peppers)).toBe(false);
+    expect(needsMoreThanHave('500 g', passata)).toBe(false);
+    expect(needsMoreThanHave('a handful', peppers)).toBe(false);
+    expect(needsMoreThanHave(null, peppers)).toBe(false);
+    expect(needsMoreThanHave('6', item({ id: 'x', name: 'Peppers' }))).toBe(false);
+  });
+
+  it('marks a recipe that needs 6 peppers when there is 1, and counts it as missing', () => {
+    const one = item({ id: 'p', name: 'Red peppers', quantity: 1 });
+    const recipes = normaliseRecipes(
+      {
+        recipes: [
+          {
+            title: 'Stuffed peppers',
+            url: FRITTATA,
+            minutes: 40,
+            servings: 4,
+            summary: 'Peppers',
+            tags: [],
+            ingredients: [{ name: 'red peppers', quantity: '6', item: 'i1' }],
+          },
+        ],
+      },
+      [one],
+      noFilters,
+      seen,
+    )!;
+    expect(recipes[0]!.ingredients[0]).toMatchObject({
+      status: 'have',
+      short: true,
+      have_text: '1',
+    });
+    expect(recipes[0]!.missing).toEqual(['red peppers']);
+  });
+});
+
+describe('the prompt', () => {
+  it('tells Claude quantities are real and varieties don’t match', async () => {
+    const { SYSTEM_PROMPT } = await import('./recipes');
+    expect(SYSTEM_PROMPT).toContain('coconut yoghurt is not Greek yoghurt');
+    expect(SYSTEM_PROMPT).toContain('with 1 pepper, don');
   });
 });

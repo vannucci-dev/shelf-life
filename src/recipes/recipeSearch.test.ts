@@ -66,9 +66,9 @@ describe('recipe search store', () => {
     });
     const key = searchKey(items, filters);
     const running = search(r, key, items, filters);
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(stateFor(key).phase).toBe('searching');
-    await vi.advanceTimersByTimeAsync(20_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     await running;
     expect(stateFor(key)).toEqual({ phase: 'done', recipes: [recipe] });
     expect(localStorage.getItem('shelf-life:recipes-searched')).toBe('1');

@@ -6,6 +6,7 @@ import {
   estimateExpiry,
   guessCategory,
   toLocalIsoDate,
+  unitOptions,
   type Location,
   type ShelfLifeRule,
 } from '../domain';
@@ -19,21 +20,7 @@ import {
   type DateChoice,
 } from './fields';
 
-const UNITS = [
-  '',
-  'g',
-  'kg',
-  'ml',
-  'L',
-  'pack',
-  'tin',
-  'jar',
-  'bottle',
-  'bag',
-  'portions',
-  'pieces',
-];
-const UNIT_OPTIONS = UNITS.map((u) => ({ id: u, label: u || 'No unit' }));
+const UNIT_OPTIONS = unitOptions();
 
 interface Props {
   defaultLocation: Location;
