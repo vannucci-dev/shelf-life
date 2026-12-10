@@ -1,4 +1,4 @@
-import { formatShortDate, type IsoDate, type Item } from '../domain';
+import { formatShortDate, quantityStep, type IsoDate, type Item } from '../domain';
 import type { AddedBy } from '../household/members';
 import { DaysTile, MinusIcon, PAST_TILE, PencilIcon, SmallPlusIcon, type TileTone } from '../ui';
 import {
@@ -25,7 +25,10 @@ interface Props {
   soonDays: number;
   /** Who added it, or null outside a household of two or more (Req 11.13). */
   addedBy: AddedBy | null;
-  onStep: (delta: 1 | -1) => void;
+  /** Adds `delta` to the quantity: one step of the − or + buttons. */
+  onStep: (delta: number) => void;
+  /** Opens the sheet for typing how much was used, or the amount and unit. */
+  onQuantity: () => void;
   onToggleOpened: () => void;
   onMove: () => void;
   onEdit: () => void;
@@ -45,6 +48,7 @@ export function ItemDetail({
   soonDays,
   addedBy,
   onStep,
+  onQuantity,
   onToggleOpened,
   onMove,
   onEdit,
@@ -53,6 +57,12 @@ export function ItemDetail({
   const banner = expiryBanner(item, today, soonDays);
   const quantity = formatQuantity(item);
   const opened = Boolean(item.opened_at);
+  const step = quantityStep(item.quantity, item.unit);
+  // "One less Eggs", or "50 g less Red Chillies" when a tap is more than one.
+  const stepText =
+    item.unit && step !== 1 ? formatQuantity({ quantity: step, unit: item.unit }) : null;
+  const lessLabel = stepText ? `${stepText} less ${item.name}` : `One less ${item.name}`;
+  const moreLabel = stepText ? `${stepText} more ${item.name}` : `One more ${item.name}`;
   const when = addedWhen(item.created_at, today);
   const addedLine = [
     [addedBy ? addedBy.text : 'Added', when].filter(Boolean).join(', '),
@@ -79,23 +89,28 @@ export function ItemDetail({
 
         <div className="card card-rows detail-fields">
           <div className="row detail-row">
-            <span className="detail-field">
+            <button type="button" className="detail-field detail-qty-press" onClick={onQuantity}>
               <span className="detail-label" id={`qty-${item.id}`}>
                 Quantity
               </span>
-              <span className="detail-value">{quantity ?? 'Not set'}</span>
-            </span>
+              <span className="detail-value">
+                <output aria-live="polite">{quantity ?? 'Not set'}</output>
+                <span className="detail-edit" aria-hidden="true">
+                  <PencilIcon size={14} />
+                </span>
+              </span>
+              <span className="visually-hidden">, used some or change</span>
+            </button>
             <div className="detail-stepper" role="group" aria-labelledby={`qty-${item.id}`}>
               <button
                 type="button"
-                aria-label={`One less ${item.name}`}
+                aria-label={lessLabel}
                 disabled={(item.quantity ?? 0) <= 0}
-                onClick={() => onStep(-1)}
+                onClick={() => onStep(-step)}
               >
                 <MinusIcon />
               </button>
-              <output aria-live="polite">{item.quantity ?? 0}</output>
-              <button type="button" aria-label={`One more ${item.name}`} onClick={() => onStep(1)}>
+              <button type="button" aria-label={moreLabel} onClick={() => onStep(step)}>
                 <SmallPlusIcon />
               </button>
             </div>

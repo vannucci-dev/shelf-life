@@ -5,11 +5,12 @@ import { useAddedBy } from '../household/members';
 import { BottomSheet, CheckIcon } from '../ui';
 import { ItemDetail } from './ItemDetail';
 import { ItemForm, type ItemFormValues } from './ItemForm';
+import { QuantitySheet } from './QuantitySheet';
 import { LOCATION_LABELS } from './locations';
 import { useRepository } from './repositoryContext';
 
-/** Which view of the item sheet is up: its detail, the full form, or the location picker. */
-type View = 'detail' | 'edit' | 'move';
+/** Which view of the item sheet is up: its detail, the full form, the location picker or the amount. */
+type View = 'detail' | 'edit' | 'move' | 'quantity';
 
 interface Notice {
   text: string;
@@ -128,11 +129,18 @@ export function useItemSheets(refresh: () => void) {
     [repo, refresh, close],
   );
 
-  async function step(target: Item, delta: 1 | -1) {
-    const next = Math.max(0, (target.quantity ?? 0) + delta);
+  async function step(target: Item, delta: number) {
+    const next = Math.max(0, Math.round(((target.quantity ?? 0) + delta) * 1000) / 1000);
     await repo.items.update(target.id, { quantity: next });
     refresh();
     if (next === 0) setZero(true);
+  }
+
+  async function setAmount(target: Item, quantity: number, unit: string | null) {
+    await repo.items.update(target.id, { quantity, unit });
+    refresh();
+    setView('detail');
+    if (quantity === 0 && target.quantity !== 0) setZero(true);
   }
 
   async function toggleOpened(target: Item) {
@@ -176,6 +184,7 @@ export function useItemSheets(refresh: () => void) {
             soonDays={soonDays}
             addedBy={by}
             onStep={(d) => void step(item, d)}
+            onQuantity={() => setView('quantity')}
             onToggleOpened={() => void toggleOpened(item)}
             onMove={() => setView('move')}
             onEdit={() => setView('edit')}
@@ -185,12 +194,23 @@ export function useItemSheets(refresh: () => void) {
       )}
 
       {item && view === 'edit' && (
-        <BottomSheet title={`Edit ${item.name}`} onClose={() => setView('detail')}>
+        // The X takes focus first, so iOS doesn't open the keyboard on Name and hide the other fields.
+        <BottomSheet title={`Edit ${item.name}`} onClose={() => setView('detail')} closeButton>
           <ItemForm
             item={item}
             defaultLocation={item.location}
             submitLabel="Save"
             onSubmit={(values) => save(item, values)}
+            onCancel={() => setView('detail')}
+          />
+        </BottomSheet>
+      )}
+
+      {item && view === 'quantity' && (
+        <BottomSheet title={item.name} onClose={() => setView('detail')} closeButton>
+          <QuantitySheet
+            item={item}
+            onSave={(quantity, unit) => setAmount(item, quantity, unit)}
             onCancel={() => setView('detail')}
           />
         </BottomSheet>

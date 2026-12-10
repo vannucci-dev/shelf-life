@@ -1,5 +1,12 @@
 import { useId, useState, type FormEvent } from 'react';
-import { LOCATIONS, type ExpiryKind, type Item, type Location } from '../domain';
+import {
+  LOCATIONS,
+  normaliseQuantity,
+  unitOptions,
+  type ExpiryKind,
+  type Item,
+  type Location,
+} from '../domain';
 import { ItemPhoto } from '../photo/ItemPhoto';
 import { LOCATION_LABELS } from './locations';
 
@@ -37,8 +44,10 @@ export function ItemForm({ item, defaultLocation, submitLabel, onSubmit, onCance
   const id = useId();
   const [name, setName] = useState(item?.name ?? '');
   const [location, setLocation] = useState<Location>(item?.location ?? defaultLocation);
-  const [quantity, setQuantity] = useState(item?.quantity?.toString() ?? '');
-  const [unit, setUnit] = useState(item?.unit ?? '');
+  // An older item's free-text unit ("Gr", "lt") starts on its match in the list.
+  const start = normaliseQuantity(item?.quantity, item?.unit);
+  const [quantity, setQuantity] = useState(start.quantity?.toString() ?? '');
+  const [unit, setUnit] = useState(start.unit ?? '');
   const [expiryDate, setExpiryDate] = useState(item?.expiry_date ?? '');
   const [kind, setKind] = useState<DatedKind>(
     item && item.expiry_kind !== 'none' ? item.expiry_kind : 'best_before',
@@ -67,7 +76,7 @@ export function ItemForm({ item, defaultLocation, submitLabel, onSubmit, onCance
         name: trimmed,
         location,
         quantity: qty,
-        unit: unit.trim() || null,
+        unit: unit || null,
         expiry_date: expiryDate || null,
         expiry_kind: expiryDate ? kind : 'none',
         opened_at: openedAt || null,
@@ -123,13 +132,13 @@ export function ItemForm({ item, defaultLocation, submitLabel, onSubmit, onCance
         </label>
         <label className="field">
           <span>Unit</span>
-          <input
-            name="unit"
-            value={unit}
-            placeholder="g, L, jar…"
-            onChange={(e) => setUnit(e.target.value)}
-            autoComplete="off"
-          />
+          <select name="unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
+            {unitOptions(unit).map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.label}
+              </option>
+            ))}
+          </select>
         </label>
       </div>
 

@@ -825,6 +825,31 @@ main {
   gap: 0.75rem;
 }
 
+/*
+ * iOS Safari gives date inputs a native width and centred text, so a
+ * full-width one ran off the sheet and a half-width one slid under the field
+ * next to it. Dropping the native look lets them size like the other fields.
+ */
+input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+}
+
+input[type='date']::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+}
+
+/* Same height for every input and select in a form row, whatever iOS draws inside. */
+.field input:not([type='checkbox']),
+.field select {
+  height: 2.75rem;
+}
+
 .form-error {
   margin: 0;
   color: var(--danger);
@@ -4282,4 +4307,62 @@ ul.card-rows {
 
 .sheet > .stack-actions + .invite-code-line {
   margin-top: 14px;
+}
+
+/* Item sheet: the quantity text opens the "how much did you use" sheet. */
+.detail-qty-press {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.detail-qty-press .detail-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.detail-qty-press:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.quantity-have {
+  margin: 0;
+}
+
+.quantity-modes {
+  grid-template-columns: 1fr 1fr;
+}
+
+.quantity-unit-value {
+  display: flex;
+  align-items: center;
+  height: 2.75rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-contrast);
+}
+
+.quick-amounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: 6px;
+}
+
+.quick-amounts .chip {
+  padding: 0.5rem 0.25rem;
+  font-size: 14px;
+  white-space: nowrap;
 }

@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { ManualAddForm } from '../add/ManualAddForm';
 import { dateRowLabel, fullDate } from '../add/addText';
-import { DateChoicePicker, LocationPicker, type DateChoice } from '../add/fields';
+import { DateChoicePicker, LocationPicker, SelectButton, type DateChoice } from '../add/fields';
 import { useAuthService, useAuthState } from '../auth/authContext';
 import type { NewItem } from '../db';
-import { SHELF_LIFE_RULES, estimateExpiry, toLocalIsoDate, type ShelfLifeRule } from '../domain';
+import {
+  SHELF_LIFE_RULES,
+  estimateExpiry,
+  toLocalIsoDate,
+  unitOptions,
+  type ShelfLifeRule,
+} from '../domain';
 import { LOCATION_LABELS } from '../inventory/locations';
 import { useRepository } from '../inventory/repositoryContext';
 import { BottomSheet, CameraIcon, CloseIcon, PencilIcon, ScreenHeader, WarningIcon } from '../ui';
@@ -587,13 +593,11 @@ function FieldSheet({
               autoFocus
               onChange={(e) => setQuantity(e.target.value)}
             />
-            <input
-              className="text-input"
-              aria-label="Unit"
-              placeholder="g, L, jar…"
+            <SelectButton
+              label="Unit"
               value={unit}
-              autoComplete="off"
-              onChange={(e) => setUnit(e.target.value)}
+              options={unitOptions(unit)}
+              onChange={setUnit}
             />
           </div>
         )}
