@@ -12,3 +12,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** The tesseract.js version, which names the folder its files are served from (vite.config.ts). */
+declare const __OCR_VERSION__: string;

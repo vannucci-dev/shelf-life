@@ -27,8 +27,10 @@ import {
 import { makeThumbnail, type PreparedImage } from './prepareImage';
 import {
   READ_FAILURE_MESSAGES,
+  dateReadOutcome,
   isRetryable,
   preparePhoto,
+  readDate,
   readItems,
   type ReadFailure,
 } from './readPhoto';
@@ -473,6 +475,7 @@ export function PhotoScreen({ remote, store, onDone, onClose, rules = SHELF_LIFE
           field={editing.field}
           rules={rules}
           today={today}
+          remote={remote}
           onSave={(patch) => {
             edit(editingDraft.key, patch);
             setEditing(null);
@@ -528,6 +531,7 @@ function FieldSheet({
   field,
   rules,
   today,
+  remote,
   onSave,
   onClose,
 }: {
@@ -535,6 +539,7 @@ function FieldSheet({
   field: Field;
   rules: readonly ShelfLifeRule[];
   today: string;
+  remote: ExtractRemote | null;
   onSave: (patch: DraftPatch) => void;
   onClose: () => void;
 }) {
@@ -546,6 +551,30 @@ function FieldSheet({
   );
   const [date, setDate] = useState(draft.expiry_kind === 'estimated' ? '' : draft.expiry_date);
   const estimate = estimateExpiry(rules, draft.category || undefined, draft.location, today);
+  const [datePhoto, setDatePhoto] = useState<{
+    busy: boolean;
+    message?: string;
+    warn?: boolean;
+    tryHarder?: boolean;
+  }>({ busy: false });
+  const lastDatePhoto = useRef<File | null>(null);
+
+  // A close-up of just the date, read on the phone first (Claude only if that fails).
+  async function photoOfDate(file: File, claudeOnly = false) {
+    lastDatePhoto.current = file;
+    setDatePhoto({ busy: true });
+    const outcome = dateReadOutcome(await readDate(remote, file, { claudeOnly, today }));
+    if (outcome.patch) {
+      setChoice(outcome.patch.expiry_kind === 'use_by' ? 'use_by' : 'best_before');
+      setDate(outcome.patch.expiry_date);
+    }
+    setDatePhoto({
+      busy: false,
+      message: outcome.message,
+      warn: outcome.warn,
+      tryHarder: outcome.byPhone && !!remote,
+    });
+  }
 
   function save() {
     if (field === 'name') onSave({ name: name.trim() });
@@ -619,8 +648,32 @@ function FieldSheet({
                   : 'No date, and no reminders for this one.'}
               </p>
             )}
-            {draft.flagged.expiry_date && draft.expiry_text && (
+            {draft.flagged.expiry_date && draft.expiry_text && !datePhoto.message && (
               <p className="flag-hint">Printed: “{draft.expiry_text}”. Please check it.</p>
+            )}
+            <div className="review-row-buttons">
+              <PhotoButtons
+                onFile={(f) => void photoOfDate(f)}
+                disabled={datePhoto.busy}
+                takeLabel={datePhoto.busy ? 'Reading…' : 'Photo of the date'}
+                className="mini-button"
+              />
+              {datePhoto.tryHarder && !datePhoto.busy && (
+                <button
+                  type="button"
+                  className="mini-button"
+                  onClick={() =>
+                    lastDatePhoto.current && void photoOfDate(lastDatePhoto.current, true)
+                  }
+                >
+                  Try harder with AI
+                </button>
+              )}
+            </div>
+            {datePhoto.message && (
+              <p className={datePhoto.warn ? 'flag-hint' : 'review-hint'} role="status">
+                {datePhoto.message}
+              </p>
             )}
           </>
         )}

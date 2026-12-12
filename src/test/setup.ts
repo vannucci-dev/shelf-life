@@ -20,3 +20,7 @@ vi.mock('virtual:pwa-register/react', () => ({
     updateServiceWorker: async () => {},
   }),
 }));
+
+// jsdom has no WebAssembly worker for Tesseract. By default the phone reads
+// nothing, so date photos go on to Claude; tests that need text mock it.
+vi.mock('../ocr/deviceOcr', () => ({ readTextOnDevice: vi.fn(async () => null) }));
