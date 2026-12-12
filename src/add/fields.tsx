@@ -37,7 +37,8 @@ function PressGroup<T extends string>({
   /** Names the group for screen readers when the visible label says something else. */
   hiddenLabel?: string;
   options: readonly { id: T; label: string; icon?: ReactNode }[];
-  value: T;
+  /** `null` leaves every button unpressed, e.g. an estimated date on the scan sheet. */
+  value: T | null;
   onChange: (id: T) => void;
   className: string;
 }) {
@@ -109,9 +110,10 @@ export function DateChoicePicker({
   onChange,
   withNone = true,
 }: {
-  value: DateChoice;
+  /** `null` when the date is an estimate: none of the three applies yet. */
+  value: DateChoice | null;
   onChange: (choice: DateChoice) => void;
-  /** Without "No date", for the sheet that sets a scanned item's date. */
+  /** Without "No date". */
   withNone?: boolean;
 }) {
   return (

@@ -16,7 +16,6 @@ export type Route =
   | 'settings-notifications'
   | 'sign-in'
   | 'scan'
-  | 'scan-review'
   | 'photo'
   | 'add'
   | 'join';
@@ -32,7 +31,6 @@ export const ROUTE_PATHS: Readonly<Record<Route, string>> = {
   'settings-notifications': '/settings/notifications',
   'sign-in': '/sign-in',
   scan: '/scan',
-  'scan-review': '/scan/review',
   photo: '/photo',
   add: '/add',
   // Invite links are `/join/<code>` (task 22); `/join` alone asks for a code.
@@ -45,6 +43,8 @@ export function routeFromPath(pathname: string): Route {
   if (path === '/join' || path.startsWith('/join/')) return 'join';
   // Search lives on Inventory now (task 27); old links and bookmarks land there.
   if (path === '/search') return 'inventory';
+  // Scans are checked one at a time on the scanner now; the old batch review lands there.
+  if (path === '/scan/review') return 'scan';
   const match = (Object.keys(ROUTE_PATHS) as Route[]).find((r) => ROUTE_PATHS[r] === path);
   return match ?? 'home';
 }

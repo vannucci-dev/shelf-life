@@ -4,7 +4,6 @@ import { ManualAddForm } from './add/ManualAddForm.tsx';
 import { AuthContext } from './auth/authContext.ts';
 import { getAuthService, type AuthService } from './auth/authService.ts';
 import { SignInScreen } from './auth/SignInScreen.tsx';
-import { ReviewScreen } from './barcode/ReviewScreen.tsx';
 import { getBarcodeRemote, type BarcodeRemote } from './barcode/remote.ts';
 import { useWaitingNames } from './barcode/useWaitingNames.ts';
 import { getRepository, type Repository } from './db';
@@ -71,7 +70,6 @@ const BAR_TAB: Partial<Record<Route, BarTab>> = {
  */
 const NO_BAR: ReadonlySet<Route> = new Set<Route>([
   'scan',
-  'scan-review',
   'photo',
   'add',
   'settings-household',
@@ -270,21 +268,11 @@ export function App({
         return (
           <main aria-labelledby="scan-heading">
             <ScannerScreen
-              onClose={leaveAdd}
-              onReview={() => navigate('scan-review')}
-              onAddYourself={() => navigate('add')}
-            />
-          </main>
-        );
-      case 'scan-review':
-        return (
-          <main aria-labelledby="review-heading">
-            <ReviewScreen
               remote={barcodeRemote}
               extract={extractRemote}
-              onScanMore={() => navigate('scan')}
               onClose={leaveAdd}
               onDone={(n) => finishAdd(addedText(n))}
+              onAddYourself={() => navigate('add')}
             />
           </main>
         );

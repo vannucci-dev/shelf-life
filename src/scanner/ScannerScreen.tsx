@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { DiscardSheet } from '../add/DiscardSheet';
+import type { BarcodeRemote } from '../barcode/remote';
+import { ScanItemSheet, type ScanSaved } from '../barcode/ScanItemSheet';
+import type { ShelfLifeRule } from '../domain';
+import type { ExtractRemote } from '../photo/remote';
 import { CameraOffIcon, CheckIcon, ScreenHeader, SoundIcon, TorchIcon } from '../ui';
-import { batchTray, useBatchTray } from './batchTray';
 import { createDetectionFilter } from './detectionFilter';
 import { loadSoundPreference, saveSoundPreference, signalScan } from './feedback';
 import { normaliseBarcode } from './gtin';
@@ -48,10 +50,15 @@ interface TorchTrack extends MediaStreamTrack {
 }
 
 interface Props {
-  /** Leaves the scanner (the batch is gone or was never started). */
+  /** Leaves the scanner with nothing added. */
   onClose: () => void;
-  /** Done: on to Check your items with the batch. */
-  onReview: () => void;
+  /** Leaves after adding items, with how many went in. */
+  onDone: (added: number) => void;
+  /** Barcode lookups; `null` when this build has no backend. */
+  remote: BarcodeRemote | null;
+  /** Photo reading for labels and dates; `null` without a backend. */
+  extract?: ExtractRemote | null;
+  rules?: readonly ShelfLifeRule[];
   /** "No barcode? Add it yourself". */
   onAddYourself: () => void;
   /** Tests pass a fake camera and reader. */
@@ -64,20 +71,30 @@ function plural(n: number) {
 }
 
 /**
- * Continuous barcode scanning into a batch (Scanner board, Req 9.6, design §4.2).
- * Every new code buzzes or beeps and joins the batch; holding a code in view
- * doesn't add it twice. The codes are looked up together on Check your items.
+ * Barcode scanning, one item at a time (Scanner board, Req 9.2, 9.6, design
+ * §4.2). Each new code buzzes or beeps and opens the item sheet over the
+ * camera, where the user checks the name, quantity, place and date (an
+ * estimate to start with) and adds it. Then the scanner carries on with the
+ * next one, so a run of scans needs no tidying afterwards. Holding a code in
+ * view doesn't open it twice.
  */
 export function ScannerScreen({
   onClose,
-  onReview,
+  onDone,
+  remote,
+  extract = null,
+  rules,
   onAddYourself,
   openCamera = openRearCamera,
   loadReader = createBarcodeReader,
 }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const camera = useCamera(videoRef, openCamera);
-  const tray = useBatchTray();
+  /** The code whose item sheet is open. */
+  const [current, setCurrent] = useState<string | null>(null);
+  const currentRef = useRef<string | null>(null);
+  const [added, setAdded] = useState(0);
+  const [lastAdded, setLastAdded] = useState<ScanSaved | null>(null);
   const [reader, setReader] = useState<BarcodeReader | null>(null);
   const [readerFailed, setReaderFailed] = useState(false);
   const [sound, setSound] = useState(loadSoundPreference);
@@ -89,12 +106,21 @@ export function ScannerScreen({
   });
   const [typed, setTyped] = useState('');
   const [typedError, setTypedError] = useState<string | null>(null);
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const filter = useRef(createDetectionFilter());
 
   useEffect(() => {
     soundRef.current = sound;
   }, [sound]);
+
+  function open(code: string) {
+    currentRef.current = code;
+    setCurrent(code);
+  }
+
+  function closeSheet() {
+    currentRef.current = null;
+    setCurrent(null);
+  }
 
   const live = camera.status === 'live';
 
@@ -132,10 +158,12 @@ export function ScannerScreen({
           const codes = await reader.read(video);
           const now = performance.now();
           for (const code of codes) {
-            if (cancelled || !filter.current.accept(code, now)) continue;
-            batchTray.add(code, 'camera');
+            // Codes seen while a sheet is open still count as in view, so the
+            // one just added doesn't reopen while it's being put down.
+            if (cancelled || !filter.current.accept(code, now) || currentRef.current) continue;
             signalScan({ sound: soundRef.current });
             setLastScan({ code, at: now });
+            open(code);
           }
         } catch {
           // A bad frame (e.g. mid-resize) is skipped; the next one usually reads.
@@ -177,21 +205,22 @@ export function ScannerScreen({
       setTypedError('That doesn’t look like a barcode. Check the digits under the bars.');
       return;
     }
-    batchTray.add(code, 'typed');
+    open(code);
     setLastScan({ code, at: performance.now() });
     setTyped('');
     setTypedError(null);
   }
 
+  /** Everything scanned is already added, so leaving needs no confirmation. */
   function close() {
-    if (tray.length > 0) setConfirmDiscard(true);
+    if (added > 0) onDone(added);
     else onClose();
   }
 
-  function discard() {
-    batchTray.clear();
-    filter.current.reset();
-    onClose();
+  function saved(item: ScanSaved) {
+    setAdded((n) => n + 1);
+    setLastAdded(item);
+    closeSheet();
   }
 
   function retry() {
@@ -199,17 +228,14 @@ export function ScannerScreen({
     camera.retry();
   }
 
-  const total = tray.reduce((n, e) => n + e.count, 0);
   const problem = camera.status === 'error' ? camera.error : readerFailed ? 'reader' : null;
   const status =
     camera.status === 'starting'
       ? 'Starting the camera…'
       : live && !reader && !readerFailed
         ? 'Getting the scanner ready…'
-        : total > 0
-          ? lastScan
-            ? `Scanned. ${total} in this batch`
-            : `${total} in this batch`
+        : lastAdded
+          ? `${lastAdded.merged ? 'Added to your' : 'Added'} ${lastAdded.name}. ${plural(added)} so far`
           : null;
 
   return (
@@ -232,8 +258,7 @@ export function ScannerScreen({
         {problem === null ? (
           <>
             <p className="scanner-hint">
-              Point at a barcode. Each one is added to your batch, then we look them all up
-              together.
+              Point at a barcode. You can check its details and date before scanning the next one.
             </p>
             <div className="viewfinder" aria-hidden="true">
               <span className="corner tl" />
@@ -294,12 +319,12 @@ export function ScannerScreen({
 
         {status && (
           <p className="scanner-pill" role="status">
-            {lastScan && total > 0 && <CheckIcon size={16} />}
+            {lastAdded && <CheckIcon size={16} />}
             {status}
           </p>
         )}
         <p className="visually-hidden" role="status" aria-live="polite">
-          {lastScan ? `Added ${lastScan.code}` : ''}
+          {lastScan ? `Scanned ${lastScan.code}` : ''}
         </p>
       </div>
 
@@ -327,9 +352,9 @@ export function ScannerScreen({
               <SoundIcon off={!sound} />
             </button>
           )}
-          {(problem === null || total > 0) && (
-            <button type="button" className="scanner-done" onClick={total > 0 ? onReview : onClose}>
-              {total > 0 ? `Done · check ${plural(total)}` : 'Done'}
+          {(problem === null || added > 0) && (
+            <button type="button" className="scanner-done" onClick={close}>
+              {added > 0 ? `Done · ${plural(added)} added` : 'Done'}
             </button>
           )}
         </div>
@@ -340,12 +365,15 @@ export function ScannerScreen({
         )}
       </div>
 
-      {confirmDiscard && (
-        <DiscardSheet
-          count={total}
-          onDiscard={discard}
-          onKeep={() => setConfirmDiscard(false)}
-          keepLabel="Keep scanning"
+      {current && (
+        <ScanItemSheet
+          key={lastScan?.at ?? current}
+          code={current}
+          remote={remote}
+          extract={extract}
+          rules={rules}
+          onSaved={saved}
+          onSkip={closeSheet}
         />
       )}
     </div>

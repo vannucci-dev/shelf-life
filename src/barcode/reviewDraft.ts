@@ -1,8 +1,10 @@
-import type { NewItem, OverrideInput } from '../db';
+import type { ItemPatch, NewItem, OverrideInput } from '../db';
 import {
   defaultLocationFor,
   estimateExpiry,
+  guessCategory,
   type ExpiryKind,
+  type IsoDate,
   type Item,
   type Location,
   type ShelfLifeRule,
@@ -11,12 +13,10 @@ import type { LookupResult, ProductDetails } from './lookup';
 import { parsePackSize } from './quantityText';
 
 /**
- * The editable draft for one scanned code on the review screen (Req 9.2, 9.4,
- * 9.6), and how it becomes repository writes. Kept free of React so the rules
- * are easy to test.
+ * The editable draft for one scanned code in the item sheet that opens after
+ * each scan (Req 9.2, 9.4), and how it becomes repository writes. Kept free of
+ * React so the rules are easy to test.
  */
-
-export type DatedKind = Exclude<ExpiryKind, 'none'>;
 
 export interface Draft {
   name: string;
@@ -25,9 +25,10 @@ export interface Draft {
   /** Form text, so a half-typed number survives. */
   quantity: string;
   unit: string;
+  /** '' with `expiry_kind` 'none'. */
   expiry_date: string;
-  expiry_kind: DatedKind;
-  /** With a matching active item (Req 9.4): add to it, or add a separate entry. */
+  expiry_kind: ExpiryKind;
+  /** With a matching active item (Req 9.4): add to it, or add a separate batch. */
   mode: 'new' | 'increment';
 }
 
@@ -38,34 +39,83 @@ function detailsOf(lookup: LookupResult): ProductDetails | undefined {
   return lookup.status === 'found' ? lookup.details : undefined;
 }
 
+/** The category used for the estimate: the product's, else a guess from the name. */
+export function categoryFor(draft: Pick<Draft, 'category' | 'name'>): string | undefined {
+  return draft.category || guessCategory(draft.name);
+}
+
+/** The estimated date for this draft, if its kind of food has a rule (Req 4.1). */
+export function estimateFor(
+  draft: Pick<Draft, 'category' | 'name' | 'location'>,
+  rules: readonly ShelfLifeRule[],
+  today: string,
+): IsoDate | undefined {
+  return estimateExpiry(rules, categoryFor(draft), draft.location, today);
+}
+
+/** The draft with its estimate filled in, or no date when there is none. */
+export function withEstimate(draft: Draft, rules: readonly ShelfLifeRule[], today: string): Draft {
+  const estimate = estimateFor(draft, rules, today);
+  return estimate
+    ? { ...draft, expiry_date: estimate, expiry_kind: 'estimated' }
+    : { ...draft, expiry_date: '', expiry_kind: 'none' };
+}
+
 /**
- * The first draft for a code scanned `count` times. A matching active item
- * defaults to "+1 quantity", the usual case for restocking a staple.
+ * The first draft for a scanned code: the product's name, pack size and usual
+ * place, with an estimated date already filled in so the user only fixes it
+ * when the pack says otherwise. With a matching active item the mode follows
+ * `sameBatch`.
  */
 export function initialDraft(
   lookup: LookupResult,
-  count: number,
   matches: readonly Item[],
   rules: readonly ShelfLifeRule[],
+  today: string,
 ): Draft {
   const details = detailsOf(lookup);
   const match = matches[0];
   const location =
     details?.location ??
     match?.location ??
-    defaultLocationFor(rules, details?.category) ??
+    defaultLocationFor(rules, details?.category ?? guessCategory(details?.name ?? '')) ??
     FALLBACK_LOCATION;
   const size = parsePackSize(details?.quantity_text);
-  return {
-    name: details?.name ?? '',
-    category: details?.category ?? match?.category ?? '',
-    location,
-    quantity: String(size ? round(size.quantity * count) : count),
-    unit: size?.unit ?? '',
-    expiry_date: '',
-    expiry_kind: 'best_before',
-    mode: match ? 'increment' : 'new',
-  };
+  const draft = withEstimate(
+    {
+      name: details?.name ?? '',
+      category: details?.category ?? match?.category ?? '',
+      location,
+      quantity: String(size ? size.quantity : 1),
+      unit: size?.unit ?? match?.unit ?? '',
+      expiry_date: '',
+      expiry_kind: 'none',
+      mode: 'new',
+    },
+    rules,
+    today,
+  );
+  return { ...draft, mode: match && sameBatch(match, draft) ? 'increment' : 'new' };
+}
+
+const printed = (kind: ExpiryKind) => kind === 'use_by' || kind === 'best_before';
+
+/**
+ * Whether a new scan belongs with the item already at home, so its quantity
+ * is added there rather than kept as its own batch (Req 9.4). Yes when the
+ * dates are the same, when neither has a date, or when neither date is from
+ * the pack (two estimates only differ by the day they were scanned). Two
+ * different pack dates, or a pack date against an estimate, stay separate so
+ * each keeps its own reminder.
+ */
+export function sameBatch(
+  match: Pick<Item, 'expiry_date' | 'expiry_kind'>,
+  draft: Pick<Draft, 'expiry_date' | 'expiry_kind'>,
+): boolean {
+  const theirs = match.expiry_kind === 'none' ? '' : (match.expiry_date ?? '');
+  const ours = draft.expiry_kind === 'none' ? '' : draft.expiry_date;
+  if (theirs === ours) return true;
+  return !printed(match.expiry_kind) && !printed(draft.expiry_kind);
 }
 
 function round(n: number) {
@@ -73,28 +123,34 @@ function round(n: number) {
 }
 
 /**
- * The quantity a matching item will have after "+1 quantity": one pack size per
- * scan when the units agree ("415 g" + 415 g), otherwise one more per scan.
+ * The quantity a matching item has after adding this scan to it: the draft's
+ * quantity when the units agree ("415 g" + 415 g), otherwise one more.
  */
-export function incrementedQuantity(
+export function mergedQuantity(
   match: Pick<Item, 'quantity' | 'unit'>,
-  quantityText: string | undefined,
-  count: number,
+  draft: Pick<Draft, 'quantity' | 'unit'>,
 ): number {
-  const size = parsePackSize(quantityText);
-  const sameUnit = !!size && !!match.unit && size.unit.toLowerCase() === match.unit.toLowerCase();
-  const step = sameUnit ? size.quantity : 1;
-  const current = match.quantity ?? step;
-  return round(current + step * count);
+  const typed = Number(draft.quantity.trim());
+  const amount = draft.quantity.trim() && Number.isFinite(typed) && typed > 0 ? typed : 1;
+  const theirs = (match.unit ?? '').toLowerCase();
+  const ours = draft.unit.trim().toLowerCase();
+  const step = theirs === ours ? amount : 1;
+  return round((match.quantity ?? (theirs === ours ? 0 : 1)) + step);
 }
 
-/** The "Estimate" button's date for this draft, if the category has a rule (Req 4.1). */
-export function estimateFor(
-  draft: Pick<Draft, 'category' | 'location'>,
-  rules: readonly ShelfLifeRule[],
-  today: string,
-): string | undefined {
-  return estimateExpiry(rules, draft.category || undefined, draft.location, today);
+/**
+ * The write that adds this scan to the matching item: its quantity, and the
+ * earlier of the two dates when they differ, so the reminder comes in time.
+ */
+export function mergePatch(match: Item, draft: Draft): ItemPatch {
+  const patch: ItemPatch = { quantity: mergedQuantity(match, draft) };
+  const ours = draft.expiry_kind === 'none' ? '' : draft.expiry_date;
+  const theirs = match.expiry_kind === 'none' ? '' : (match.expiry_date ?? '');
+  if (ours && (!theirs || ours < theirs)) {
+    patch.expiry_date = ours;
+    patch.expiry_kind = draft.expiry_kind;
+  }
+  return patch;
 }
 
 /** "5012345678900" → "5 012345 678900", as printed under an EAN-13. */
@@ -104,35 +160,38 @@ export function formatBarcode(code: string): string {
 
 /**
  * The name an item scanned offline gets until its barcode is looked up
- * (ReviewOffline board: "Name comes when online"). `useWaitingNames` replaces it.
+ * ("Name comes when online"). `useWaitingNames` replaces it.
  */
 export function waitingName(code: string): string {
   return `Barcode ${formatBarcode(code)}`;
 }
 
-export type DraftProblem = 'name' | 'quantity';
+export type DraftProblem = 'name' | 'quantity' | 'date';
 
-export function validateDraft(draft: Draft): DraftProblem | null {
-  if (draft.mode === 'increment') return null;
-  if (!draft.name.trim()) return 'name';
+/** `nameOptional`: scanned offline, so a blank name waits for the lookup. */
+export function validateDraft(draft: Draft, nameOptional = false): DraftProblem | null {
+  if (!nameOptional && !draft.name.trim()) return 'name';
   const q = draft.quantity.trim();
   if (q && (!Number.isFinite(Number(q)) || Number(q) < 0)) return 'quantity';
+  if (draft.expiry_kind !== 'none' && !draft.expiry_date) return 'date';
   return null;
 }
 
 export function toNewItem(code: string, draft: Draft): NewItem {
   const q = draft.quantity.trim();
+  const dated = draft.expiry_kind !== 'none' && !!draft.expiry_date;
   const item: NewItem = {
     name: draft.name.trim(),
     location: draft.location,
     product_id: code,
     source: 'barcode',
-    expiry_kind: draft.expiry_date ? draft.expiry_kind : 'none',
+    expiry_kind: dated ? draft.expiry_kind : 'none',
   };
   if (q) item.quantity = Number(q);
   if (draft.unit.trim()) item.unit = draft.unit.trim();
-  if (draft.expiry_date) item.expiry_date = draft.expiry_date;
-  if (draft.category) item.category = draft.category;
+  if (dated) item.expiry_date = draft.expiry_date;
+  const category = categoryFor(draft);
+  if (category) item.category = category;
   return item;
 }
 
@@ -150,7 +209,8 @@ export function overrideFor(
   if (draft.mode === 'increment') return null;
   const name = draft.name.trim();
   const override: OverrideInput = { barcode: code, name, default_location: draft.location };
-  if (draft.category) override.category = draft.category;
+  const category = categoryFor(draft);
+  if (category) override.category = category;
   if (lookup.status !== 'found') return override;
   const changed =
     name !== initial.name.trim() ||

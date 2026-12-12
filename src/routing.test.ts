@@ -11,6 +11,10 @@ describe('routeFromPath', () => {
     expect(routeFromPath('/settings')).toBe('settings');
   });
 
+  it('sends the old batch review to the scanner, where scans are checked now', () => {
+    expect(routeFromPath('/scan/review')).toBe('scan');
+  });
+
   it('sends old /search links to Inventory, where search lives now', () => {
     expect(routeFromPath('/search')).toBe('inventory');
   });

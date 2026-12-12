@@ -2,7 +2,7 @@ import { USER, fakeBackend, type FakeBackendOptions } from '../backend/fakeBacke
 import type { Page } from '@playwright/test';
 import { BOARD_DATE } from './sampleData';
 
-/** Shared set-up for task 28's screen captures: barcodes, the fake lookup and the batch. */
+/** Shared set-up for the adding-food screen captures: barcodes and the fake lookup. */
 
 export const MILK = '5012345678900';
 export const TOMATOES = '5000159484695';
@@ -66,19 +66,6 @@ function seedMilk(backend: Awaited<ReturnType<typeof fakeBackend>>) {
       ].map((f) => [f, at]),
     ),
   });
-}
-
-/** Puts scanned codes in the batch, as the scanner leaves them. */
-export async function seedBatch(page: Page, entries: readonly [code: string, count: number][]) {
-  const tray = entries.map(([code, count], i) => ({
-    code,
-    count,
-    scannedAt: new Date(BOARD_DATE.getTime() + i * 1000).toISOString(),
-    source: 'camera',
-  }));
-  await page.addInitScript((value) => {
-    sessionStorage.setItem('shelf-life:scan-tray', value);
-  }, JSON.stringify(tray));
 }
 
 export async function open(page: Page, path: string, functions = barcodeFunction) {
