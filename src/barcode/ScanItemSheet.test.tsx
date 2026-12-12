@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { Repository } from '../db';
 import { addDays, toLocalIsoDate, type Product } from '../domain';
 import { RepositoryContext } from '../inventory/repositoryContext';
+import { readTextOnDevice } from '../ocr/deviceOcr';
 import type { ExtractRemote } from '../photo/remote';
 import { testRepository } from '../test/repository';
 import type { BarcodeRemote, RemoteLookup } from './remote';
@@ -292,5 +293,46 @@ describe('The sheet after each scan', () => {
     snap(sheet, 'Photo of the date');
     expect(await within(sheet).findByText('Read “BBE MAR 2028”.')).toBeVisible();
     expect(within(sheet).getByLabelText('Best before date')).toHaveValue('2028-03-31');
+  });
+
+  it('reads the date on the phone first, and asks Claude only for "Try harder"', async () => {
+    vi.mocked(readTextOnDevice).mockResolvedValueOnce('BEST BEFORE 14 MAR 2030');
+    const extract = {
+      extract: vi.fn(async () => ({
+        status: 'ok',
+        date: {
+          expiry_date: '2030-03-15',
+          expiry_kind: 'use_by',
+          expiry_text: 'USE BY 15 MAR 2030',
+          confidence: 0.92,
+        },
+      })),
+    } as unknown as ExtractRemote;
+    open(BEANS, beansRemote(), extract);
+    const sheet = await screen.findByRole('dialog', { name: 'Baked Beans' });
+    snap(sheet, 'Photo of the date');
+    expect(
+      await within(sheet).findByText(
+        'Read “BEST BEFORE 14 MAR 2030” on this device. Please check it.',
+      ),
+    ).toBeVisible();
+    expect(within(sheet).getByLabelText('Best before date')).toHaveValue('2030-03-14');
+    expect(extract.extract).not.toHaveBeenCalled();
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Try harder with AI' }));
+    expect(await within(sheet).findByText('Read “USE BY 15 MAR 2030”.')).toBeVisible();
+    expect(within(sheet).getByLabelText('Use by date')).toHaveValue('2030-03-15');
+    expect(extract.extract).toHaveBeenCalledTimes(1);
+    expect(within(sheet).queryByRole('button', { name: 'Try harder with AI' })).toBeNull();
+  });
+
+  it('reads dates on the phone with no photo backend at all', async () => {
+    vi.mocked(readTextOnDevice).mockResolvedValueOnce('USE BY 20/12/30');
+    open(BEANS, beansRemote(), null);
+    const sheet = await screen.findByRole('dialog', { name: 'Baked Beans' });
+    snap(sheet, 'Photo of the date');
+    expect(await within(sheet).findByText(/on this device/)).toBeVisible();
+    expect(within(sheet).getByLabelText('Use by date')).toHaveValue('2030-12-20');
+    expect(within(sheet).queryByRole('button', { name: 'Try harder with AI' })).toBeNull();
   });
 });

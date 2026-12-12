@@ -14,8 +14,8 @@ import { formatQuantity } from '../inventory/itemText';
 import { LOCATION_LABELS } from '../inventory/locations';
 import { useOnlineStatus } from '../pwa/useOnlineStatus';
 import { PhotoButtons } from '../photo/PhotoButtons';
-import { LOW_CONFIDENCE, applyReadDate } from '../photo/photoDraft';
-import { READ_FAILURE_MESSAGES, readDate, readLabel } from '../photo/readPhoto';
+import { LOW_CONFIDENCE } from '../photo/photoDraft';
+import { READ_FAILURE_MESSAGES, dateReadOutcome, readDate, readLabel } from '../photo/readPhoto';
 import type { ExtractRemote } from '../photo/remote';
 import { BottomSheet } from '../ui';
 import { lookupProduct, type LookupResult } from './lookup';
@@ -111,9 +111,14 @@ export function ScanItemSheet({
   const [problem, setProblem] = useState<DraftProblem | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [photo, setPhoto] = useState<{ busy: boolean; message?: string; warn?: boolean }>({
-    busy: false,
-  });
+  const [photo, setPhoto] = useState<{
+    busy: boolean;
+    message?: string;
+    warn?: boolean;
+    /** The date was read on the phone; offer Claude for a second look. */
+    tryHarder?: boolean;
+  }>({ busy: false });
+  const lastDatePhoto = useRef<File | null>(null);
   const categories = useMemo(() => new Set(rules.map((r) => r.category)), [rules]);
   const onlineRef = useRef(online);
   useEffect(() => {
@@ -222,29 +227,16 @@ export function ScanItemSheet({
     });
   }
 
-  async function photoOfDate(file: File) {
-    setPhoto({ busy: true });
-    const result = await readDate(extract, file);
-    if (result.status !== 'ok') {
-      setPhoto({ busy: false, message: READ_FAILURE_MESSAGES[result.failure], warn: true });
-      return;
-    }
-    const read = applyReadDate(result.date);
-    if (!read) {
-      setPhoto({
-        busy: false,
-        message: 'No date found in that photo. Try a closer shot.',
-        warn: true,
-      });
-      return;
-    }
-    edit({ expiry_date: read.expiry_date, expiry_kind: read.expiry_kind }, { dateByHand: true });
+  async function photoOfDate(file: File, claudeOnly = false) {
+    lastDatePhoto.current = file;
+    setPhoto({ busy: true, message: claudeOnly ? 'Asking AI to read it…' : undefined });
+    const outcome = dateReadOutcome(await readDate(extract, file, { claudeOnly }));
+    if (outcome.patch) edit(outcome.patch, { dateByHand: true });
     setPhoto({
       busy: false,
-      message: read.low
-        ? 'Not sure about this date. Please check it.'
-        : `Read “${result.date.expiry_text ?? fullDate(read.expiry_date)}”.`,
-      warn: read.low,
+      message: outcome.message,
+      warn: outcome.warn,
+      tryHarder: outcome.byPhone && !!extract,
     });
   }
 
@@ -489,13 +481,23 @@ export function ScanItemSheet({
                 Use estimate: {fullDate(estimate, true)}
               </button>
             )}
-            {extract && (
-              <PhotoButtons
-                onFile={(f) => void photoOfDate(f)}
-                disabled={photo.busy}
-                takeLabel={photo.busy ? 'Reading…' : 'Photo of the date'}
+            {/* Dates are read on the phone first, so this works signed out and offline too. */}
+            <PhotoButtons
+              onFile={(f) => void photoOfDate(f)}
+              disabled={photo.busy}
+              takeLabel={photo.busy ? 'Reading…' : 'Photo of the date'}
+              className="mini-button"
+            />
+            {photo.tryHarder && !photo.busy && (
+              <button
+                type="button"
                 className="mini-button"
-              />
+                onClick={() =>
+                  lastDatePhoto.current && void photoOfDate(lastDatePhoto.current, true)
+                }
+              >
+                Try harder with AI
+              </button>
             )}
           </div>
         </div>

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { App } from '../App.tsx';
 import type { AuthService, AuthUser } from '../auth/authService';
 import type { Repository } from '../db';
+import { readTextOnDevice } from '../ocr/deviceOcr';
 import { testRepository } from '../test/repository.ts';
 import type { ExtractRemote, ExtractResult, ExtractedItem, PhotoStore } from './remote';
 
@@ -168,6 +169,25 @@ describe('Use a photo', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/'));
     const [saved] = await repo.items.listActive();
     expect(saved).toMatchObject({ expiry_date: '2026-12-20', expiry_kind: 'best_before' });
+  });
+
+  it('reads a close-up of the date on the phone in its sheet', async () => {
+    const extract = fakeExtract({ status: 'ok', items: [MILK] });
+    open(extract);
+    pick();
+    const item = await screen.findByRole('region', { name: 'What we read' });
+    const sheet = await editField(item, /^Use by/);
+    vi.mocked(readTextOnDevice).mockResolvedValueOnce('USE BY 14 DEC 2030');
+    const input = within(sheet).getByRole('button', {
+      name: 'Photo of the date',
+    }).nextElementSibling!;
+    fireEvent.change(input, { target: { files: [new File(['x'], 'date.jpg')] } });
+    expect(
+      await within(sheet).findByText(/Read “USE BY 14 DEC 2030” on this device/),
+    ).toBeVisible();
+    expect(within(sheet).getByLabelText('Use by date')).toHaveValue('2030-12-14');
+    // Only the first photo of the shelf went to Claude.
+    expect(extract.extract).toHaveBeenCalledTimes(1);
   });
 
   it('offers Add it yourself, with the photo kept, when reading fails (Req 2.5)', async () => {
