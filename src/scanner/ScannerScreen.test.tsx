@@ -1,6 +1,8 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { batchTray } from './batchTray';
+import type { Repository } from '../db';
+import { RepositoryContext } from '../inventory/repositoryContext';
+import { testRepository } from '../test/repository';
 import type { BarcodeReader } from './reader';
 import { ScannerScreen } from './ScannerScreen';
 
@@ -32,8 +34,10 @@ beforeAll(() => {
   HTMLMediaElement.prototype.play = vi.fn(async () => {});
 });
 
+let repo: Repository;
+
 beforeEach(() => {
-  batchTray.clear();
+  repo = testRepository();
   navigator.vibrate = vi.fn(() => true);
 });
 
@@ -43,28 +47,45 @@ const noop = () => {};
 
 /** The screen with its required callbacks; tests override what they check. */
 function scanner(props: Partial<Parameters<typeof ScannerScreen>[0]> = {}) {
-  return render(<ScannerScreen onClose={noop} onReview={noop} onAddYourself={noop} {...props} />);
+  return render(
+    <RepositoryContext.Provider value={repo}>
+      <ScannerScreen remote={null} onClose={noop} onDone={noop} onAddYourself={noop} {...props} />
+    </RepositoryContext.Provider>,
+  );
 }
 
 describe('ScannerScreen', () => {
-  it('adds each new code to the batch once while it stays in view, and buzzes', async () => {
+  it('opens the item sheet once per code while it stays in view, and buzzes', async () => {
     const { stream } = fakeStream();
     const { reader, state } = fakeReader();
     scanner({ openCamera: async () => stream, loadReader: async () => reader });
 
     await screen.findByText(/Point at a barcode/);
-    state.frame = ['5000159484695'];
-    expect(await screen.findByText('Scanned. 1 in this batch')).toHaveAttribute('role', 'status');
-
-    // Several more frames with the same code in view.
-    await new Promise((r) => setTimeout(r, 350));
-    expect(batchTray.get()).toEqual([expect.objectContaining({ code: '5000159484695', count: 1 })]);
-    expect(navigator.vibrate).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Added 5000159484695')).toHaveAttribute('role', 'status');
-
     state.frame = ['96385074'];
-    await waitFor(() => expect(batchTray.get()).toHaveLength(2));
-    expect(screen.getByRole('button', { name: 'Done · check 2 items' })).toBeVisible();
+    const sheet = await screen.findByRole('dialog', { name: 'Barcode 96385074' });
+    expect(screen.getByText('Scanned 96385074')).toHaveAttribute('role', 'status');
+    expect(navigator.vibrate).toHaveBeenCalledTimes(1);
+
+    // Not found here (no backend): name it in the sheet and add it.
+    fireEvent.change(await within(sheet).findByLabelText('What is it?'), {
+      target: { value: 'Farm shop eggs' },
+    });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add and scan next' }));
+    expect(await screen.findByText('Added Farm shop eggs. 1 item so far')).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // Still in view after adding: no second sheet, no second buzz.
+    await new Promise((r) => setTimeout(r, 350));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(navigator.vibrate).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Done · 1 item added' })).toBeVisible();
+
+    // A new code opens a new sheet; skipping it adds nothing.
+    state.frame = ['5000159484695'];
+    const next = await screen.findByRole('dialog', { name: /Barcode 5 000159 484695/ });
+    fireEvent.click(await within(next).findByRole('button', { name: 'Skip this scan' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await repo.items.listActive()).toHaveLength(1);
   });
 
   it('stops the camera when it closes', async () => {
@@ -112,46 +133,32 @@ describe('ScannerScreen', () => {
 
     fireEvent.change(input, { target: { value: '036000291452' } });
     fireEvent.submit(input.closest('form')!);
-    expect(batchTray.get()).toEqual([
-      expect.objectContaining({ code: '0036000291452', source: 'typed' }),
-    ]);
+    expect(await screen.findByRole('dialog', { name: 'Barcode 0 036000 291452' })).toBeVisible();
     expect(input).toHaveValue('');
-    expect(screen.getByRole('button', { name: 'Done · check 1 item' })).toBeVisible();
   });
 
-  it('hands the batch to Check your items, and asks before discarding it on Close', async () => {
-    const onReview = vi.fn();
+  it('leaves with the count once something was added, without asking', async () => {
+    const onDone = vi.fn();
     const onClose = vi.fn();
-    act(() => {
-      batchTray.add('5000159484695', 'camera');
-      batchTray.add('96385074', 'camera');
-      batchTray.add('96385074', 'camera');
-    });
     scanner({
-      onReview,
+      onDone,
       onClose,
       openCamera: () => Promise.reject(new DOMException('none', 'NotFoundError')),
     });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Done · check 3 items' }));
-    expect(onReview).toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    const ask = await screen.findByRole('alertdialog', { name: 'Discard 3 scanned items?' });
-    fireEvent.click(within(ask).getByRole('button', { name: 'Keep scanning' }));
+    const input = await screen.findByLabelText('Barcode number');
+    fireEvent.change(input, { target: { value: '96385074' } });
+    fireEvent.submit(input.closest('form')!);
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.change(await within(sheet).findByLabelText('What is it?'), {
+      target: { value: 'Oat drink' },
+    });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add and scan next' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
+    expect(onDone).toHaveBeenCalledWith(1);
     expect(onClose).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    fireEvent.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', {
-        name: 'Discard and close',
-      }),
-    );
-    expect(onClose).toHaveBeenCalled();
-    expect(batchTray.get()).toEqual([]);
   });
 
-  it('closes straight away with an empty batch', () => {
+  it('closes straight away with nothing added', () => {
     const onClose = vi.fn();
     scanner({ onClose, openCamera: () => new Promise(() => {}) });
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));

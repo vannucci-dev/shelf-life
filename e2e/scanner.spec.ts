@@ -16,7 +16,7 @@ test.use({
   },
 });
 
-test('scans a code into the batch once, however long it stays in view', async ({ page }) => {
+test('opens the item sheet once for a code, however long it stays in view', async ({ page }) => {
   const offOrigin: string[] = [];
   page.on('request', (r) => {
     if (!r.url().startsWith('http://localhost')) offOrigin.push(r.url());
@@ -26,23 +26,22 @@ test('scans a code into the batch once, however long it stays in view', async ({
   await expect(page).toHaveURL(/\/scan$/);
   await expect(page.getByRole('heading', { name: 'Scan barcodes' })).toBeVisible();
 
-  await expect(page.getByRole('button', { name: 'Done · check 1 item' })).toBeVisible({
-    timeout: 15_000,
-  });
-  await expect(
-    page.getByRole('status').filter({ hasText: 'Scanned. 1 in this batch' }),
-  ).toBeVisible();
+  const sheet = page.getByRole('dialog', { name: /^Barcode 5 000159 484695/ });
+  await expect(sheet).toBeVisible({ timeout: 15_000 });
   // Chromium on Linux has no BarcodeDetector, so this exercises the zxing-wasm fallback,
   // whose wasm must come from our origin (it's precached for offline use), not a CDN.
   await expect(page.getByLabel('Camera preview')).toHaveAttribute('data-reader', 'zxing');
   expect(offOrigin).toEqual([]);
 
-  // Still one after a second in view.
-  await page.waitForTimeout(1000);
-  await expect(page.getByRole('button', { name: 'Done · check 1 item' })).toBeVisible();
+  await sheet.getByLabel('What is it?').fill('Chopped tomatoes');
+  await sheet.getByRole('button', { name: 'Add and scan next' }).click();
+  await expect(page.getByRole('status').filter({ hasText: '1 item so far' })).toBeVisible();
 
-  // Done hands the batch to Check your items.
-  await page.getByRole('button', { name: 'Done · check 1 item' }).click();
-  await expect(page).toHaveURL(/\/scan\/review$/);
-  await expect(page.getByRole('listitem', { name: `Barcode ${CODE}` })).toBeVisible();
+  // The code is still in view: no second sheet.
+  await page.waitForTimeout(1000);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Done · 1 item added' }).click();
+  await expect(page).toHaveURL(/\/inventory$/);
+  await expect(page.locator('.inventory-row', { hasText: 'Chopped tomatoes' })).toHaveCount(1);
 });

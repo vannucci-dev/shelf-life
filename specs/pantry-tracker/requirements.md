@@ -1,6 +1,6 @@
 # Requirements: Pantry Tracker
 
-> Status: **Draft v0.4** (2026-12-09). v0.2 (2026-11-26) resolved the open questions and added barcode scanning and recipe suggestions to v1. v0.3 brought shared households into v1 (Requirement 11). v0.4 follows the UI redesign: a 7-day grace after best-before dates (3.1, 3.4), a Home screen in place of "Use soon" (3.2, 5.3), a search field instead of filters and sorting (6.2), recipes that search only when asked (10.1, 10.4, 10.10), a three-way choice for items already in the inventory (9.4), and the look and navigation (Requirement 13). See "Decisions" at the end.
+> Status: **Draft v0.5** (2026-12-12). v0.5 checks each scanned item straight after its scan, with an estimated date to start from, and keeps batches with different dates apart (9.2–9.6, 13.7). v0.2 (2026-11-26) resolved the open questions and added barcode scanning and recipe suggestions to v1. v0.3 brought shared households into v1 (Requirement 11). v0.4 (2026-12-09) follows the UI redesign: a 7-day grace after best-before dates (3.1, 3.4), a Home screen in place of "Use soon" (3.2, 5.3), a search field instead of filters and sorting (6.2), recipes that search only when asked (10.1, 10.4, 10.10), a three-way choice for items already in the inventory (9.4), and the look and navigation (Requirement 13). See "Decisions" at the end.
 
 ## Introduction
 
@@ -117,11 +117,11 @@ The app helps a person (or household) know what food they have across three stor
 
 **Acceptance criteria**
 1. WHEN the user scans a barcode THE SYSTEM SHALL look up the product and pre-fill name, brand, size/quantity, unit and category where available.
-2. WHEN a lookup succeeds THE SYSTEM SHALL present the result as an editable draft AND SHALL ask for the expiry date, offering to photograph the date or apply an estimate (Requirement 4).
-3. IF the barcode is not found THEN THE SYSTEM SHALL fall back to photo capture or manual entry AND SHALL remember the user's entry for that barcode so the next scan pre-fills it.
-4. WHEN a scanned barcode matches an item already in the inventory THE SYSTEM SHALL ask, on the batch review screen ("Check your items"), whether to add it to the item already there (increase its quantity), keep it as a separate entry with its own expiry date, or remove the scan from the batch.
-5. WHILE the device is offline THE SYSTEM SHALL resolve barcodes the user has scanned before from local data.
-6. WHEN the user scans several barcodes in a row THE SYSTEM SHALL collect them as a batch of drafts to confirm together.
+2. WHEN a barcode is scanned THE SYSTEM SHALL open the item's details straight away (name, quantity and unit, location and expiry date) for the user to check and fix, AND SHALL add the item before the next scan. The expiry date SHALL start as an estimate for that kind of food where there is one (Requirement 4), marked as an estimate, which the user can replace with the date on the pack, a photo of the date, or no date.
+3. IF the barcode is not found THEN THE SYSTEM SHALL ask what it is in the same step (typed, or read from a photo of the label) AND SHALL remember the user's entry for that barcode so the next scan pre-fills it.
+4. WHEN a scanned barcode matches an item already in the inventory THE SYSTEM SHALL say so in the same step and offer to add it to that item (increasing its quantity) or keep it as a separate batch with its own expiry date. THE SYSTEM SHALL pre-select adding to it only when the two dates belong together (the same date, both without a date, or both estimates), and keeping it separate when either date is from the pack and they differ. Adding to an item SHALL keep the earlier of the two dates.
+5. WHILE the device is offline THE SYSTEM SHALL resolve barcodes the user has scanned before from local data, AND SHALL let the user add an unknown one under a stand-in name that is replaced once it can be looked up.
+6. WHEN the user scans several barcodes in a row THE SYSTEM SHALL handle them one at a time as above, so nothing is left to complete after the last scan, AND SHALL not open the same code again while it stays in view.
 
 ## Requirement 10: Recipe suggestions
 
@@ -181,7 +181,7 @@ The app helps a person (or household) know what food they have across three stor
 4. THE SYSTEM SHALL show the same header on every screen: a small caption with today's date above the screen's title, with Close on the right where a screen can be closed.
 5. WHILE the inventory has fewer than 5 items, and until it first reaches 5, THE SYSTEM SHALL show an onboarding card on Home with the number of items added so far.
 6. THE SYSTEM SHALL give every main screen an empty state that says what to do next, and SHALL show loading, offline and error states for the screens and flows that need them.
-7. WHEN the user closes the batch review screen with scanned items in it THE SYSTEM SHALL ask before discarding them.
+7. ~~WHEN the user closes the batch review screen with scanned items in it THE SYSTEM SHALL ask before discarding them.~~ Removed in v0.5: every scan is added as it is checked (Req 9.2), so there is no batch to lose.
 
 ---
 
@@ -202,5 +202,6 @@ The app helps a person (or household) know what food they have across three stor
 | new | Best-before grace | **7 days** (2026-12-09). Past a best-before date an item shows "Past best before" in amber and turns red / Expired 7 days later; use-by items are red the day after their date. Expired items are kept out of recipes. |
 | new | Search, sort, filters | **One search field on Inventory, always sorted by earliest expiry** (2026-12-09). No Search tab, sort control, status filter or cooking-time filter in v1. |
 | new | Recipe searches | **Only when the user presses Search** (2026-12-09). A stale cache shows the ingredients to search with instead of starting a paid search. |
-| new | Already-scanned items | **Add to the one I have / keep separate / remove scan**, as a bottom sheet on Check your items (2026-12-09). No same-day duplicate warning. |
+| new | Already-scanned items | **Add to the one I have / keep separate / remove scan**, as a bottom sheet on Check your items (2026-12-09). No same-day duplicate warning. **Replaced 2026-12-12** (Req 9.4): the choice is in the item sheet after each scan, and the default follows the dates, so the same product with a different pack date becomes its own batch instead of having its quantity summed. Batches show as separate rows, soonest first (Req 6.3). |
+| new | Checking scans | **One at a time, right after each scan** (2026-12-12, Lorenzo): name, quantity, place and date are checked before the next scan, with the date pre-filled as an estimate. Replaces the batch review screen (Check your items). Estimates come from the shelf-life rules, not Claude, so they are free and work offline. |
 | new | Theme | **Light only** in v1 (2026-12-09); dark mode later. See [ADR-0008](../../docs/adr/0008-redesign-from-mockups-light-only.md). |

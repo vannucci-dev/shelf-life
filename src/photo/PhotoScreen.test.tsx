@@ -3,7 +3,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { App } from '../App.tsx';
 import type { AuthService, AuthUser } from '../auth/authService';
 import type { Repository } from '../db';
-import { batchTray } from '../scanner/batchTray';
 import { testRepository } from '../test/repository.ts';
 import type { ExtractRemote, ExtractResult, ExtractedItem, PhotoStore } from './remote';
 
@@ -102,7 +101,6 @@ afterAll(() => {
 
 beforeEach(() => {
   repo = testRepository();
-  batchTray.clear();
 });
 
 describe('Use a photo', () => {

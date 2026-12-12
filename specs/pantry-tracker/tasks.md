@@ -1,6 +1,6 @@
 # Tasks: Pantry Tracker
 
-> Status: **Draft v0.3** (2026-12-09). Implements [design.md](design.md) v0.3 and [requirements.md](requirements.md) v0.4. v0.2 added Google sign-in (task 19) and shared households (20 to 23). v0.3 replaces the UX review and fixes (old 24 and 25) with the redesign: a spec update (24) and six build slices (25 to 30) taken from the [design canvas](https://claude.ai/artifact/P6ukcJFTiwrUiDvo24SyzR) ([ADR-0008](../../docs/adr/0008-redesign-from-mockups-light-only.md)); the accessibility pass and deploy are now 31 and 32.
+> Status: **Draft v0.4** (2026-12-12). Implements [design.md](design.md) v0.4 and [requirements.md](requirements.md) v0.5. v0.4 adds task 33 (check each scan as you go). v0.2 added Google sign-in (task 19) and shared households (20 to 23). v0.3 replaces the UX review and fixes (old 24 and 25) with the redesign: a spec update (24) and six build slices (25 to 30) taken from the [design canvas](https://claude.ai/artifact/P6ukcJFTiwrUiDvo24SyzR) ([ADR-0008](../../docs/adr/0008-redesign-from-mockups-light-only.md)); the accessibility pass and deploy are now 31 and 32.
 
 Tasks are listed in build order. Each one should be a single small PR that leaves the app working. `_Req: n.m_` points to acceptance criteria. Tick the boxes as tasks merge.
 
@@ -233,6 +233,13 @@ Each slice is one PR that leaves the app working, built from the boards named in
   - Boards: Settings, Household, Invite, DisplayName, Account, DeleteAccount, NotificationsBlocked, NotificationsIphone, SignIn, SignInCode, JoinCode, JoinConfirm, JoinBringItems, JoinCodeError.
   - Pages at `/settings/household`, `/settings/account` and `/settings/notifications`; sign-in at `/sign-in?next=<path>` (Google comes back there, then "What should we call you?", then on to `next`); an invite opened signed out goes through sign-in and back. Board-vs-app composites in `docs/screens/task-30`.
   - _Req: 5.2, 8.3, 11.2–11.14, 12.1, 13.6_
+
+- [x] **33. Check each scan as you go** (2026-12-12, after using the app)
+  - Each scan opens an item sheet over the camera with name, quantity and unit, place and date; "Add and scan next" saves it, "Skip this scan" drops it. Unknown codes are named there (typed or photo of the label) and remembered; offline they can be added under a stand-in name.
+  - The date starts as an estimate from the shelf-life rules (the category, or a guess from the name), marked as one; editing it makes it the pack date.
+  - Same product already at home: "Add to it" or "Keep separate", pre-selected by the dates (`sameBatch`); adding keeps the earlier date. Different pack dates stay separate batches.
+  - Removes Check your items, the duplicate, date and discard sheets and the batch tray; `/scan/review` redirects to `/scan`.
+  - _Req: 4.1, 4.2, 9.1–9.6_
 
 ## M8: Polish and ship
 

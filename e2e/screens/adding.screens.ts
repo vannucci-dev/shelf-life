@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { FakeBackendOptions } from '../backend/fakeBackend';
 import { bigPhoto } from '../testPhoto';
-import { MILK, PESTO, TOMATOES, UNKNOWN, open, seedBatch, shot } from './addingData';
+import { MILK, TOMATOES, UNKNOWN, open, shot } from './addingData';
 
 /**
  * Captures for the side-by-side check against the design canvas (design §11.4),
- * task 28: the scanner, camera blocked, Check your items and its states, the
- * duplicate and discard sheets, Add it yourself and the photo review states.
+ * task 28: the scanner, camera blocked, the item sheet after a scan (estimate,
+ * already at home, not found), Add it yourself and the photo review states.
  * Run with `npm run screens`; PNGs land in `screens/task-28/`. Review aids, not tests.
  */
 
@@ -30,109 +30,41 @@ test('CameraDenied', async ({ page }) => {
   await shot(page, 'camera-denied');
 });
 
-test('ReviewBatch: looked up, one already at home', async ({ page }) => {
-  await seedBatch(page, [
-    [MILK, 1],
-    [TOMATOES, 2],
-    [PESTO, 1],
-  ]);
-  await open(page, '/');
-  await milkSynced(page);
-  await page.goto('/scan/review');
-  await expect(page.getByRole('button', { name: 'Add 4 items' })).toBeEnabled();
-  await shot(page, 'review-batch');
-
-  await page.getByRole('button', { name: 'Add 4 items' }).click();
-  await expect(page.getByRole('dialog', { name: 'You already have this milk' })).toBeVisible();
-  await shot(page, 'duplicate-check');
-
-  await page.getByRole('button', { name: /Keep it separate/ }).click();
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('status').filter({ hasText: '4 items added' })).toBeVisible();
-  await shot(page, 'added-toast');
-});
-
-test('ReviewBatchLoading', async ({ page }) => {
-  await seedBatch(page, [
-    [MILK, 1],
-    [TOMATOES, 2],
-    [PESTO, 1],
-    [UNKNOWN, 1],
-  ]);
-  await open(page, '/');
-  // The last two never answer, so the screen stays mid-lookup.
-  await page.route('**/functions/v1/barcode/**', async (route) => {
-    const url = route.request().url();
-    if (url.includes(PESTO) || url.includes(UNKNOWN)) return;
-    await route.fallback();
-  });
-  await page.goto('/scan/review');
-  await expect(page.getByText('Looking up 4 barcodes…')).toBeVisible();
-  await shot(page, 'review-batch-loading');
-});
-
-test('ReviewNotFound', async ({ page }) => {
-  await seedBatch(page, [
-    [UNKNOWN, 1],
-    [MILK, 1],
-    [TOMATOES, 2],
-  ]);
-  await open(page, '/scan/review');
-  await expect(page.getByText('We don’t know this one')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Add 4 items' })).toBeEnabled();
-  await shot(page, 'review-not-found');
-});
-
-test('ReviewOffline', async ({ page }) => {
-  await seedBatch(page, [
-    [MILK, 1],
-    [TOMATOES, 1],
-    [UNKNOWN, 1],
-  ]);
-  const backend = await open(page, '/');
-  // Scanned before: milk is in the product cache from an earlier lookup.
-  await page.evaluate(async (code) => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open('shelf-life');
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction('products', 'readwrite');
-      tx.objectStore('products').put({
-        barcode: code,
-        name: 'Semi-skimmed milk',
-        quantity_text: '1 L',
-        category: 'milk',
-        source: 'open_food_facts',
-        fetched_at: '2026-12-01T09:00:00Z',
-      });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  }, MILK);
-  await page.context().setOffline(true);
-  backend.offline = true;
-  // No service worker here, so move inside the app rather than reloading.
+/** The scanner with the camera blocked, so a typed barcode opens the item sheet. */
+async function scanTyped(page: Page, code: string) {
   await page.evaluate(() => {
-    history.pushState(null, '', '/scan/review');
+    navigator.mediaDevices.getUserMedia = () =>
+      Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
+    history.pushState(null, '', '/scan');
     dispatchEvent(new Event('shelf-life:navigate'));
   });
-  await expect(page.getByText('You’re offline', { exact: true })).toBeVisible();
-  await shot(page, 'review-offline');
+  await page.getByLabel('Barcode number').fill(code);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  return page.getByRole('dialog');
+}
+
+test('ScanSheet: found, with an estimated date', async ({ page }) => {
+  await open(page, '/');
+  const sheet = await scanTyped(page, TOMATOES);
+  await expect(sheet.getByRole('note')).toContainText('Estimated: good until');
+  await shot(page, 'scan-sheet-estimate');
 });
 
-test('DiscardConfirm', async ({ page }) => {
-  await seedBatch(page, [
-    [MILK, 1],
-    [TOMATOES, 2],
-    [PESTO, 1],
-  ]);
-  await open(page, '/scan/review');
-  await expect(page.getByRole('button', { name: 'Add 4 items' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByRole('alertdialog', { name: 'Discard 4 scanned items?' })).toBeVisible();
-  await shot(page, 'discard-confirm');
+test('ScanSheet: already at home with a different date', async ({ page }) => {
+  await open(page, '/');
+  await milkSynced(page);
+  const sheet = await scanTyped(page, MILK);
+  await expect(sheet.getByRole('group', { name: 'Already at home' })).toContainText(
+    'The dates differ',
+  );
+  await shot(page, 'scan-sheet-duplicate');
+});
+
+test('ScanSheet: not found', async ({ page }) => {
+  await open(page, '/');
+  const sheet = await scanTyped(page, UNKNOWN);
+  await expect(sheet.getByText(/We don’t know this barcode/)).toBeVisible();
+  await shot(page, 'scan-sheet-not-found');
 });
 
 test('ManualAdd: leftovers with no date', async ({ page }) => {

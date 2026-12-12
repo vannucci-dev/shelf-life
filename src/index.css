@@ -1969,6 +1969,26 @@ main:has(.action-bar) {
   color: var(--muted);
 }
 
+/* The item sheet after each scan, over the camera. */
+.scan-sheet {
+  color: var(--text);
+}
+
+.scan-form .dup-card {
+  margin-bottom: 0;
+}
+
+.scan-mode {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.scan-mode .choice-button {
+  width: 100%;
+}
+
 /* Scanner (Scanner, CameraDenied boards): full screen over the camera. */
 .scanner {
   position: fixed;
@@ -2024,7 +2044,7 @@ main:has(.action-bar) {
   color: #ffffff;
 }
 
-.scanner .round-button,
+.scanner-content .round-button,
 .scanner-round {
   background: rgb(255 255 255 / 0.14);
   border: 0;

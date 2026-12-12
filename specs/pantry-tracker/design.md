@@ -1,6 +1,6 @@
 # Design: Pantry Tracker
 
-> Status: **Draft v0.3** (2026-12-09). Implements [requirements.md](requirements.md) v0.4. v0.2 added shared households (§3, §4.5, §5, §7, [ADR-0007](../../docs/adr/0007-shared-households-and-per-field-merge.md)). v0.3 adds the UI redesign (§11, [ADR-0008](../../docs/adr/0008-redesign-from-mockups-light-only.md)), the best-before grace (§3), search-on-demand recipes (§4.3) and the simpler search (§6). Big decisions are recorded as ADRs in [`docs/adr/`](../../docs/adr/).
+> Status: **Draft v0.4** (2026-12-12). Implements [requirements.md](requirements.md) v0.5. v0.4 replaces the batch review with an item sheet after each scan and keeps batches with different dates apart (§4.2). v0.2 added shared households (§3, §4.5, §5, §7, [ADR-0007](../../docs/adr/0007-shared-households-and-per-field-merge.md)). v0.3 adds the UI redesign (§11, [ADR-0008](../../docs/adr/0008-redesign-from-mockups-light-only.md)), the best-before grace (§3), search-on-demand recipes (§4.3) and the simpler search (§6). Big decisions are recorded as ADRs in [`docs/adr/`](../../docs/adr/).
 
 ## 1. Overview
 
@@ -142,11 +142,11 @@ The grace is a constant (`BEST_BEFORE_GRACE_DAYS = 7`) in `src/domain/expiry.ts`
 Failure or timeout (10 s budget) falls back to the manual form, with the photo still visible (Req 2.5).
 
 ### 4.2 Barcode scan (Req 9)
-1. The scanner runs continuously on-device. Each detected code is added to a batch tray (Req 9.6).
+1. The scanner runs continuously on-device. Each new code opens the item sheet (`src/barcode/ScanItemSheet.tsx`) over the camera; codes seen while it is open are ignored, and the detection filter keeps the one just added from reopening while it stays in view (Req 9.6). "Add and scan next" saves the item and closes the sheet; "Skip this scan" drops it. Done or Close leaves with an "N items added" toast; nothing needs confirming because nothing is pending.
 2. Lookup order: the local Dexie cache, then `UserProductOverride`, then `GET /barcode/:code`. The server checks the `products` table first, then calls Open Food Facts and caches the result.
 3. If a code is not found, the app offers a photo of the front label (reusing `/extract`) or manual entry. The result is saved as a `UserProductOverride` (Req 9.3).
-4. If a scanned code matches an active item, its row on Check your items is marked and tapping it opens a bottom sheet: **Add to the one I have** (+1 quantity, or the scanned count), **Keep separate** (a new entry with its own date) or **Remove scan** (drop it from the batch). Rows nobody answers default to Keep separate (Req 9.4). There is no same-day check.
-5. Expiry prompt: "Snap the date" (a targeted `/extract` call that reads only the date), "Estimate" or "Skip".
+4. If a scanned code matches an active item, the sheet shows it ("You already have this milk, 1 L. In the Fridge, use by 12 Dec.") with **Add to it** (adds the scanned amount when the units agree, otherwise 1; keeps the earlier date) and **Keep separate** (a new batch with its own date). Until the user picks, the choice follows `sameBatch` in `src/barcode/reviewDraft.ts`: add to it when the dates are equal, both missing, or both estimates (two estimates only differ by the day they were scanned); keep separate when either date is printed and they differ. It updates as the user edits the date (Req 9.4). There is no same-day check.
+5. Date: the sheet starts with the estimate for the product's category (Open Food Facts, the user's override, or `guessCategory` on the name) and location, labelled "Estimated: good until ~date". Editing the date turns it into a best-before date (Use by is one tap away); "No date", "Use estimate" and "Photo of the date" (a targeted `/extract` call that reads only the date) are offered too. Changing the name or place re-estimates until the user has set a date by hand. No Claude call is made for estimates.
 
 ### 4.3 Recipe suggestions (Req 10)
 1. Opening Recipes never starts a search (Req 10.1). The client builds the compact inventory: name, category, quantity, location, days-to-expiry and whether it is expiring or opened, for active items that are not `expired` (§3; Past best before items are sent as expiring), plus the diet from settings. It asks for a **cache-only** answer (`POST /recipes` with `cache_only: true`, which reads `recipe_suggestions` by cache key and never calls Claude). A hit shows the ideas. A miss shows "Search with these": the ingredients, expiring first, each with a tick the user can clear, then "+ N more from your cupboards and spices", and a Search recipes button. Cleared items are left out of the request, so they change the cache key.
@@ -229,7 +229,7 @@ Defined once as CSS custom properties in `src/index.css`, light only (`color-sch
 Type: **Plus Jakarta Sans** (400 to 800), self-hosted as woff2 in the precache so it works offline. h1 28 px / 800 / −0.02em, card titles 20 px / 800, row titles 15 to 16 px / 700, secondary 13 px. Radii: hero and section cards 22 to 26 px, rows 18 px, buttons 14 to 16 px, chips 999 px. Touch targets at least 44 px.
 
 ### 11.2 Shared components (`src/ui/`)
-- **ScreenHeader**: 13 px date caption ("Tuesday, 8 December", from `src/domain/dates.ts`) over the 28 px brown h1; optional Close (X) on the right. No back chevrons. Check your items has no caption.
+- **ScreenHeader**: 13 px date caption ("Tuesday, 8 December", from `src/domain/dates.ts`) over the 28 px brown h1; optional Close (X) on the right. No back chevrons. The scanner's item sheet is a bottom sheet with the product name as its title.
 - **Card** and **Row**: white rounded card holding rows with dividers; the green hero variant and the red Expired variant.
 - **DaysTile**: the 44 px tile on rows ("1 / day", "6 / days", "Mar / 2027", "Expired"), next to `describeExpiry`.
 - **StatusChip**: amber or red pill.
@@ -244,7 +244,7 @@ Type: **Plus Jakarta Sans** (400 to 800), self-hosted as woff2 in the precache s
 |------|--------|-------|
 | Home | Main, HomeEmpty, HomeOneItem, HomeLoading, HomeOffline | `/` (and `/use-soon`, kept for old notifications) |
 | Inventory | Inventory, InventoryEmpty, ItemDetail, ItemUsedUp | `/inventory` |
-| Adding food | AddItem (sheet), Scanner, CameraDenied, ReviewBatch, ReviewBatchLoading, ReviewNotFound, ReviewOffline, DuplicateCheck, DiscardConfirm, ManualAdd, PhotoReview, PhotoEstimated, PhotoFailed | `/scan`, `/scan/review`, `/photo`, `/add` |
+| Adding food | AddItem (sheet), Scanner, CameraDenied, ManualAdd, PhotoReview, PhotoEstimated, PhotoFailed; the per-scan item sheet replaced ReviewBatch, ReviewBatchLoading, ReviewNotFound, ReviewOffline, DuplicateCheck and DiscardConfirm (2026-12-12) | `/scan` (`/scan/review` now lands there), `/photo`, `/add` |
 | Recipes | Recipes, RecipesStale, RecipesLoading, RecipesEmpty, RecipesOffline, RecipesSaved, CookedIt | `/recipes` |
 | Settings and household | Settings, Household, Invite, DisplayName, Account, DeleteAccount, NotificationsBlocked, NotificationsIphone | `/settings`, `/settings/household`, `/settings/account`, `/settings/notifications` |
 | Sign-in and join | SignIn, SignInCode, DisplayName, JoinCode, JoinConfirm, JoinBringItems, JoinCodeError | `/sign-in?next=<path>`, `/join`, `/join/<code>` |

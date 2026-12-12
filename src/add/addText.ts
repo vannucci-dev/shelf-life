@@ -1,4 +1,4 @@
-import { formatShortDate, type ExpiryKind, type IsoDate } from '../domain';
+import type { ExpiryKind, IsoDate } from '../domain';
 
 const SHORT_MONTHS = [
   'Jan',
@@ -14,20 +14,6 @@ const SHORT_MONTHS = [
   'Nov',
   'Dec',
 ];
-
-/** "15 Dec" this year, "Aug 2027" in another (Check your items board). */
-function compactDate(date: IsoDate, today: IsoDate): string {
-  if (date.slice(0, 4) === today.slice(0, 4)) return formatShortDate(date, { reference: today });
-  return `${SHORT_MONTHS[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`;
-}
-
-/** The date button on a scanned row: "Use by 15 Dec", "Best before Aug 2027", "Add date". */
-export function chipDate(kind: ExpiryKind, date: IsoDate | '', today: IsoDate): string {
-  if (!date || kind === 'none') return 'Add date';
-  const when = compactDate(date, today);
-  if (kind === 'estimated') return `Good until ~${when}`;
-  return `${kind === 'use_by' ? 'Use by' : 'Best before'} ${when}`;
-}
 
 /** The photo review's date row label (PhotoReview, PhotoEstimated boards). */
 export function dateRowLabel(kind: ExpiryKind): string {
